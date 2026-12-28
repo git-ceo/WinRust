@@ -162,21 +162,37 @@ pub(crate) fn tab_give(h: HWND, i: usize) {
     }
 }
 
-/// Opens `dir` in a window of its own, the way the explorer was started.
-fn new_window(dir: &Path) -> std::io::Result<()> {
+/// Opens `dir` in a window of its own, the way the explorer was started. With `select` (a full path) that item is
+/// selected in the folder that holds it.
+fn new_window(dir: &Path, select: Option<&Path>) -> std::io::Result<()> {
     let exe = env::current_exe()?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("--new-window");
-    if !dir.as_os_str().is_empty() { cmd.arg(dir); }
+    if let Some(hit) = select {
+        cmd.arg("--select").arg(hit);
+    } else if !dir.as_os_str().is_empty() {
+        cmd.arg(dir);
+    }
     cmd.spawn().map(|_| ())
+}
+
+fn window_failed(h: HWND, e: &std::io::Error) {
+    warn(h, &tf!("Не удалось открыть новое окно: {}", "Couldn't open a new window: {}", ar: "تعذر فتح نافذة جديدة: {}", ja: "新しいウィンドウを開けませんでした: {}", pt: "Não foi possível abrir uma nova janela: {}", zh: "无法打开新窗口：{}", es: "No se pudo abrir una ventana nueva: {}", de: "Neues Fenster konnte nicht geöffnet werden: {}", fr: "Impossible d’ouvrir une nouvelle fenêtre : {}", tr: "Yeni pencere açılamadı: {}", tw: "無法開啟新視窗：{}", ko: "새 창을 열 수 없습니다: {}", uk: "Не вдалося відкрити нове вікно: {}", pl: "Nie udało się otworzyć nowego okna: {}", e));
+}
+
+/// Opens the folder that really holds `hit` in a window of its own, with `hit` selected there; a failure is shown to the user.
+pub(crate) fn show_hit_in_new_window(h: HWND, hit: &Path) {
+    if let Err(e) = new_window(hit.parent().unwrap_or(Path::new("")), Some(hit)) {
+        window_failed(h, &e);
+    }
 }
 
 /// Takes tab `i` out of the tab bar into a new explorer window (a drag below or outside the tab bar).
 pub(crate) fn tab_detach(h: HWND, i: usize) {
     let dir = ST.with_borrow(|st| (st.tabs.len() > 1).then(|| st.tabs.get(i).map(|t| t.dir.clone())).flatten());
     let Some(dir) = dir else { return };
-    if let Err(e) = new_window(&dir) {
-        warn(h, &tf!("Не удалось открыть новое окно: {}", "Couldn't open a new window: {}", ar: "تعذر فتح نافذة جديدة: {}", ja: "新しいウィンドウを開けませんでした: {}", pt: "Não foi possível abrir uma nova janela: {}", zh: "无法打开新窗口：{}", es: "No se pudo abrir una ventana nueva: {}", de: "Neues Fenster konnte nicht geöffnet werden: {}", fr: "Impossible d’ouvrir une nouvelle fenêtre : {}", tr: "Yeni pencere açılamadı: {}", tw: "無法開啟新視窗：{}", ko: "새 창을 열 수 없습니다: {}", uk: "Не вдалося відкрити нове вікно: {}", pl: "Nie udało się otworzyć nowego okna: {}", e));
+    if let Err(e) = new_window(&dir, None) {
+        window_failed(h, &e);
         return;
     }
     let (tab, was_active) = ST.with_borrow_mut(|st| {
@@ -429,4 +445,3 @@ fn icon_view_restores_vertical_origin() {
     }
 }
 }
-

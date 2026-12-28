@@ -154,7 +154,7 @@ mod from_zip;
 pub(super) use from_zip::{copy_paths, materialize, drag_taken_by_job, real_paths, taken, taken_out};
 use from_zip::taken_by_job;
 mod opening;
-pub(super) use opening::{MOST, open_all, open_row};
+pub(super) use opening::{MOST, open_all, open_hit_location, open_row};
 mod admin_plan;
 mod open;
 pub(crate) use admin_plan::{cmd_quote, read_link_info};

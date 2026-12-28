@@ -200,6 +200,7 @@ pub(crate) const MENU_OPEN_WITH: u32 = 0x9011;
 pub(crate) const MENU_CUT: u32 = 0x9012;
 pub(crate) const MENU_COPY: u32 = 0x9013;
 pub(crate) const MENU_COPY_PATH: u32 = 0x9014;
+pub(crate) const MENU_OPEN_PATH: u32 = 0x9022;
 pub(crate) const MENU_DELETE: u32 = 0x9015;
 pub(crate) const MENU_PROPERTIES: u32 = 0x9016;
 pub(crate) const MENU_MORE: u32 = 0x9017;
@@ -253,4 +254,3 @@ fn this_pc_addresses_and_navigation_stay_in_the_supported_drive_view() {
 thread_local!(pub(crate) static SEEN_CHANGE: std::cell::Cell<Option<std::time::SystemTime>> = const { std::cell::Cell::new(None) });
 thread_local!(pub(crate) static ABSORB_POLLS: std::cell::Cell<u8> = const { std::cell::Cell::new(0) }); // rename's folder-time update settling: absorb without reload
 pub(crate) static RENAMING: AtomicBool = AtomicBool::new(false); // sh::rename pumps messages; the polling refresh waits
-

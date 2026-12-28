@@ -67,6 +67,8 @@ mod tests {
         assert_eq!(parse(&[r"D:\my folder", "--new-window"]), (PathBuf::from(r"D:\my folder"), None));
         assert_eq!(parse(&["--select", "Cargo.toml", "--new-window"]),
             (PathBuf::new(), Some("Cargo.toml".into())));
+        assert_eq!(parse(&["--new-window", "--select", r"D:\work\reports\annual.txt"]),
+            (PathBuf::from(r"D:\work\reports"), Some("annual.txt".into())));
     }
     #[test]
     fn a_tab_request_names_the_folder_and_the_file() {

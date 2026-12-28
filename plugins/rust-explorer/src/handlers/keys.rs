@@ -73,6 +73,11 @@ fn details_key(table: &winrust_common::shortcuts::Table, vk: u32, mods: u32) -> 
         && !ALL.iter().any(|&a| a.tool() == Tool::Explorer && table[a as usize].matches(mods, vk))
 }
 
+/// Ctrl+Enter on a hit of the search results (not the Recent list, which only looks like hits) shows the hit's real folder.
+fn opens_hit_location(vk: u32, mods: u32, searching: bool, recent: bool) -> bool {
+    vk == 0x0D && mods == winrust_common::shortcuts::MOD_CONTROL && searching && !recent
+}
+
 /// The tab a key opens, as in Explorer and the browsers: Shift with the "Next tab" key goes back, Ctrl+1 to Ctrl+8 go to that
 /// tab and Ctrl+9 to the last one.
 fn tab_key(table: &winrust_common::shortcuts::Table, vk: u32, mods: u32, active: usize, len: usize) -> Option<usize> {
@@ -152,6 +157,10 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
             }
             _ => return false,
         }
+        return true;
+    }
+    if !desk() && opens_hit_location(vk, mods, ui::searching(), ui::recent()) {
+        unsafe { open_hit_location(h) };
         return true;
     }
     let (active, tabs) = ST.with_borrow(|st| (st.active, st.tabs.len()));
@@ -330,6 +339,16 @@ mod tests {
         assert!(super::allow_fullscreen_key(true, MOD_ALT, b'F' as u32));
         assert!(!super::allow_fullscreen_key(true, 0, b'F' as u32)); // bare letter blocked while typing
         assert!(super::allow_fullscreen_key(false, 0, b'F' as u32));
+    }
+
+    #[test]
+    fn ctrl_enter_asks_for_a_hit_location_only_in_the_search_results() {
+        use winrust_common::shortcuts::{MOD_CONTROL, MOD_SHIFT};
+        assert!(super::opens_hit_location(0x0D, MOD_CONTROL, true, false));
+        assert!(!super::opens_hit_location(0x0D, MOD_CONTROL, true, true)); // Recent rows look like hits but are not a search
+        assert!(!super::opens_hit_location(0x0D, MOD_CONTROL, false, false)); // an ordinary folder keeps Ctrl+Enter
+        assert!(!super::opens_hit_location(0x0D, 0, true, false)); // plain Enter opens the hit itself
+        assert!(!super::opens_hit_location(0x0D, MOD_CONTROL | MOD_SHIFT, true, false));
     }
 
     #[test]

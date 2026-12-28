@@ -1,10 +1,25 @@
 //! What Enter and a double click open, as in Explorer: Enter everything that is selected, with Ctrl folders in new tabs,
-//! with Alt the properties.
+//! with Alt the properties. Ctrl+Enter on a hit of the search results opens the hit's real folder in a new window.
 
 use super::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_RETURN};
 
 pub(crate) const MOST: usize = 15; // Windows does not open more at once either
+
+/// Ctrl+Enter on a hit of the search results: the folder that really holds it opens in a window of its own, this
+/// window keeping its hits on screen, with the hit selected. A folder hit is shown in its own folder, selected, like a file hit.
+/// Hits carry their full path in `name`, so the row path is the real file wherever the search ran.
+pub(crate) unsafe fn open_hit_location(h: HWND) {
+    let hit = ST.with_borrow(|st| {
+        let row = [LVNI_FOCUSED, LVNI_SELECTED].into_iter().find_map(|flag| {
+            let i = put(st.list, LVM_GETNEXTITEM, usize::MAX, flag as isize);
+            usize::try_from(i).ok().and_then(|i| st.rows.get(i)).filter(|r| !r.hdr)
+        });
+        row.map(|r| exact::row_path(&st.dir, &r.name))
+    });
+    let Some(hit) = hit else { return };
+    show_hit_in_new_window(h, &hit);
+}
 
 /// Row `i` was activated; `keys` is LVKF_*.
 pub(crate) unsafe fn open_row(h: HWND, i: i32, keys: u32) {

@@ -86,6 +86,7 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         menu::sep(m);
         add(MENU_CUT, "\u{E8C6}", t!("Вырезать", "Cut", ar: "قص", ja: "切り取り", pt: "Recortar", zh: "剪切", es: "Cortar", de: "Ausschneiden", fr: "Couper", tw: "剪下", uk: "Вирізати", pl: "Wytnij"));
         add(MENU_COPY, "\u{E8C8}", t!("Копировать", "Copy", ar: "نسخ", ja: "コピー", pt: "Copiar", zh: "复制", es: "Copiar", de: "Kopieren", fr: "Copier", tr: "Kopyala", tw: "複製", uk: "Копіювати", pl: "Kopiuj"));
+        if show_open_path(paths) { add(MENU_OPEN_PATH, "\u{E838}", open_path_label()); }
         add(MENU_COPY_PATH, "\u{E71B}", copy_path_label());
         let share_entries = share::append_submenu(m, paths);
         let goto_entries = goto::append_submenu(m, paths, None);
@@ -117,6 +118,11 @@ pub(super) fn rename_label() -> &'static str { t!("Переименовать", 
 
 /// Windows 10's Delete row: the Chinese menus show its key as "(D)"; pressing D while the menu is open deletes.
 pub(super) fn delete_label() -> &'static str { t!("Удалить", "Delete", ar: "حذف", ja: "削除", pt: "Excluir", zh: "删除(D)", es: "Eliminar", de: "Löschen", fr: "Supprimer", tr: "Sil", tw: "刪除(D)", uk: "Видалити", pl: "Usuń") }
+
+/// "Open path" is for one real filesystem item: it shows the folder that holds it in a window of its own, the item selected.
+fn show_open_path(paths: &[PathBuf]) -> bool {
+    matches!(paths, [p] if p.is_absolute() && !sh::is_portable(p))
+}
 
 /// WinRust's own Start pins cover shortcut and program entries; the bar reloads its list when Start opens.
 fn is_start_pin_candidate(path: &Path) -> bool {
@@ -183,6 +189,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         (MENU_CMD, cmd_label()),
         (MENU_ZIP, t!("Сжать в ZIP", "Compress to ZIP", ar: "ضغط إلى ZIP", ja: "ZIP に圧縮", pt: "Compactar em ZIP", zh: "压缩为 ZIP", es: "Comprimir en ZIP", de: "In ZIP-Datei komprimieren", fr: "Compresser en ZIP", tr: "ZIP olarak sıkıştır", tw: "壓縮為 ZIP", uk: "Стиснути в ZIP", pl: "Kompresuj do ZIP")),
     ];
+    if show_open_path(paths) { extra.push((MENU_OPEN_PATH, open_path_label())); }
     if can_make_shortcuts(paths, dir) { extra.insert(0, (MENU_SHORTCUT_DESKTOP, send_to_desktop_label())); }
     if !desk() && matches!(paths, [p] if p.is_dir()) { extra.insert(0, (MENU_OPEN_TAB, open_tab_label())); }
     if !paths.is_empty() && code().is_some() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) {
@@ -252,6 +259,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::Custom(MENU_EDIT)) => run_verb(h, &paths[0], "edit"),
         Ok(sh::MenuChoice::Custom(MENU_PS_RUN)) => run_verb(h, &paths[0], "Windows.PowerShell.Run"),
         Ok(sh::MenuChoice::Custom(id @ (MENU_CUT | MENU_COPY))) => if let Err(e) = sh::clip_set(h, paths, id == MENU_CUT) { warn(h, &e.message()) },
+        Ok(sh::MenuChoice::Custom(MENU_OPEN_PATH)) => if let [p] = paths { show_hit_in_new_window(h, p) },
         Ok(sh::MenuChoice::Custom(MENU_COPY_PATH)) => if let Err(e) = sh::clip_text(h, &path_text(paths)) { warn(h, &e.message()) },
         Ok(sh::MenuChoice::Custom(MENU_DELETE)) | Ok(sh::MenuChoice::Delete) => {
             if unsafe { GetKeyState(0x10) } < 0 { delete_permanently(h, paths); } else { delete_in_background(h, paths); }
@@ -303,5 +311,20 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::EmptyBin) => recycle::empty_from_menu(h),
         Ok(sh::MenuChoice::Dismissed) | Err(_) => {} // keep the selection when no command ran
         _ => after_job(h),
+    }
+}
+
+#[cfg(test)]
+mod open_path_tests {
+    use super::show_open_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn open_path_is_offered_for_one_real_item_only() {
+        assert!(show_open_path(&[PathBuf::from(r"D:\work\reports\annual.txt")]));
+        assert!(show_open_path(&[PathBuf::from(r"D:\")]));
+        assert!(!show_open_path(&[]));
+        assert!(!show_open_path(&[PathBuf::from(r"D:\a.txt"), PathBuf::from(r"D:\b.txt")]));
+        assert!(!show_open_path(&[PathBuf::from("annual.txt")]));
     }
 }

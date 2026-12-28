@@ -174,6 +174,8 @@ pub(crate) fn open_label() -> &'static str { t!("Открыть", "Open", ar: "�
 
 pub(crate) fn copy_path_label() -> &'static str { t!("Копировать как путь", "Copy as path", ar: "نسخ كمسار", pt: "Copiar como caminho", zh: "复制文件地址", es: "Copiar como ruta", de: "Als Pfad kopieren", fr: "Copier en tant que chemin d’accès", tw: "複製為路徑", uk: "Копіювати як шлях", pl: "Kopiuj jako ścieżkę") }
 
+pub(crate) fn open_path_label() -> &'static str { t!("Открыть путь", "Open path", ar: "فتح المسار", ja: "パスを開く", pt: "Abrir caminho", zh: "打开文件路径", es: "Abrir ruta", de: "Pfad öffnen", fr: "Ouvrir le chemin", tr: "Yolu aç", tw: "開啟檔案路徑", ko: "경로 열기", uk: "Відкрити шлях", pl: "Otwórz ścieżkę") }
+
 pub(crate) fn properties_label() -> &'static str { t!("Свойства", "Properties", ar: "خصائص", ja: "プロパティ", pt: "Propriedades", zh: "属性", es: "Propiedades", de: "Eigenschaften", fr: "Propriétés", tr: "Özellikler", tw: "內容", uk: "Властивості", pl: "Właściwości") }
 
 pub(crate) fn more_label() -> &'static str { t!("Дополнительные параметры", "Show more options", ar: "إظهار المزيد من الخيارات", pt: "Mostrar mais opções", zh: "显示更多选项", es: "Mostrar más opciones", de: "Weitere Optionen anzeigen", fr: "Afficher plus d’options", tw: "顯示其他選項", uk: "Додаткові параметри", pl: "Pokaż więcej opcji") }
