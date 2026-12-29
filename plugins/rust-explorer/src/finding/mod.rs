@@ -129,14 +129,20 @@ pub(crate) fn remember_search_view() {
     let selected = selected().2;
     let (dir, rows) = ST.with_borrow(|st| (st.dir.clone(), st.rows.clone()));
     let (where_, more) = gone::title_now();
-    let view = SearchView { dir, query, scope: ui::search_scope(), rows, where_, more, selected, live: search_live() };
+    let view = SearchView { dir, query, scope: ui::search_scope(), rows, where_, more, selected, live: search_live(), view: viewmode::current_view() };
     ST.with_borrow_mut(|st| st.hist.visit_search(view));
+}
+
+/// Hits kept on the trail were pictured in the list of their time; the list they come back to has let those pictures go
+/// (and may be of another size): each hit asks for its picture again, and for a type icon the old list never gave it.
+fn reset_hit_pictures(rows: &mut [Row]) {
+    for r in rows { (r.thumb, r.icon) = (-2, r.icon.max(-1)); }
 }
 
 /// Back / forward to the search results kept on the trail: the same hits come up again over the folder they were found
 /// in, without asking the disk or the index; nothing still on its way may land on them.
 pub(crate) fn restore_search(h: HWND, view: SearchView) {
-    let SearchView { dir, query, scope, rows, where_, more, selected, live } = view;
+    let SearchView { dir, query, scope, mut rows, view: (thumbs, size), where_, more, selected, live } = view;
     wm::NETWORK_NAV.bump(); // a folder or a newer search still being read must not take their place
     ui::set_asking(false);
     ui::set_search_scope(scope);
@@ -147,6 +153,8 @@ pub(crate) fn restore_search(h: HWND, view: SearchView) {
     });
     unsafe { SetWindowTextW(edit, w(&address_text(&dir)).as_ptr()) };
     shellwin::navigated(h as isize, &dir);
+    apply_folder_view(size, thumbs); // the folder went in with its own look; the hits come back in the one they were seen in
+    reset_hit_pictures(&mut rows);
     prepare_search_list(h, &query, rows, &where_, &more, false);
     if !desk() { unsafe { SetFocus(ST.with_borrow(|st| st.list)) }; } // the hits take the keys again, as after a search
     tab_text(tab, active, &label(&dir), false);
@@ -507,5 +515,18 @@ mod scope_tests {
         assert!(names.iter().all(|n| n.ends_with(".png") && !n.contains("$recycle.bin")), "{names:?}");
         assert!(names.iter().any(|n| n.ends_with(r"sub\d.png")), "{names:?}");
         assert!(zips.is_empty(), "{:?}", zips.iter().map(|r| &r.name).collect::<Vec<_>>());
+    }
+}
+
+#[cfg(test)]
+mod trail_tests {
+    use super::*;
+
+    #[test]
+    fn hits_brought_back_ask_for_their_pictures_in_the_list_they_come_back_to() {
+        let hit = |thumb, icon| Row { display_date: None, name: "hit".into(), dir: false, size: 1, time: 1, icon, thumb, hdr: false, grp: -1 };
+        let mut rows = [hit(3, 11), hit(-1, -2), hit(-2, 7)]; // a slot of the old list, a picture asked for, a type icon never read
+        reset_hit_pictures(&mut rows);
+        assert_eq!(rows.iter().map(|r| (r.thumb, r.icon)).collect::<Vec<_>>(), [(-2, 11), (-2, -1), (-2, 7)]);
     }
 }

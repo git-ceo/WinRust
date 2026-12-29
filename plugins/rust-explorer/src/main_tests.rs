@@ -525,6 +525,7 @@ mod tests {
             more: String::new(),
             selected: Vec::new(),
             live: false,
+            view: (true, 48),
         }
     }
 
@@ -572,7 +573,7 @@ mod tests {
         for p in ["a", "b"] { h.visit(p.into()); }
         h.visit_search(search_view("b", "q"));
         h.visit("c".into()); // a folder hit was opened from the results
-        assert!(matches!(h.back(), Some(TrailStep::Search(v)) if v.dir == Path::new("b") && v.query == "q"));
+        assert!(matches!(h.back(), Some(TrailStep::Search(v)) if v.dir == Path::new("b") && v.query == "q" && v.view == (true, 48)));
         assert_eq!(h.back().and_then(as_dir), Some("b".into()));
         assert!(matches!(h.forward(), Some(TrailStep::Search(v)) if v.query == "q"));
         assert_eq!(h.forward().and_then(as_dir), Some("c".into()));

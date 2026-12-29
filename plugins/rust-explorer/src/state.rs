@@ -76,6 +76,7 @@ pub(crate) struct SearchView {
     pub(crate) more: String,
     pub(crate) selected: Vec<PathBuf>,
     pub(crate) live: bool, // still searching when kept: Back runs it again rather than rest on the hits that had come
+    pub(crate) view: (bool, i32), // the list's look as it was then: thumbnails or details, and the logical picture size
 }
 
 /// Back / forward trail of visited folders and search views (one for the whole window, not per tab).
