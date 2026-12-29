@@ -114,6 +114,16 @@ pub(crate) fn open_code(h: HWND, paths: &[PathBuf]) {
     }
 }
 
+/// The key is in the label, as Windows 10's Chinese menus spell it; pressing Z with the menu open picks it.
+pub(crate) fn notepad_label() -> &'static str { t!("Open with Notepad(Z)", "Open with Notepad(Z)") }
+
+/// Notepad by its System32 path. Where Windows' Notepad is replaced through the Image File Execution Options
+/// (Notepad2 makes itself notepad.exe's debugger), the replacement opens the file instead.
+pub(crate) fn open_notepad(h: HWND, path: &Path) {
+    let exe = system32().map_or_else(|| PathBuf::from("notepad.exe"), |sys| sys.join("notepad.exe"));
+    if let Err(e) = std::process::Command::new(exe).arg(path).spawn() { warn(h, &e.to_string()); }
+}
+
 /// Where a shortcut points, when that still exists ("Open file location" on a .lnk).
 pub(crate) fn link_target(lnk: &Path) -> Option<PathBuf> { link_path(lnk).filter(|t| t.exists()) }
 

@@ -511,17 +511,34 @@ mod tests {
         }
     }
 
+    fn as_dir(step: TrailStep) -> Option<PathBuf> {
+        match step { TrailStep::Dir(p) => Some(p), TrailStep::Search(_) => None }
+    }
+
+    fn search_view(dir: &str, query: &str) -> SearchView {
+        SearchView {
+            dir: dir.into(),
+            query: query.into(),
+            scope: crate::finding::SearchScope::Folder,
+            rows: Vec::new(),
+            where_: String::new(),
+            more: String::new(),
+            selected: Vec::new(),
+            live: false,
+        }
+    }
+
     #[test]
     fn history_goes_back_and_forward_and_a_new_visit_drops_the_forward_trail() {
         let mut h = Hist::default();
         for p in ["a", "b", "c"] { h.visit(p.into()); }
-        assert_eq!(h.back(), Some("b".into()));
-        assert_eq!(h.back(), Some("a".into()));
-        assert_eq!(h.back(), None);
-        assert_eq!(h.forward(), Some("b".into()));
+        assert_eq!(h.back().and_then(as_dir), Some("b".into()));
+        assert_eq!(h.back().and_then(as_dir), Some("a".into()));
+        assert!(h.back().is_none());
+        assert_eq!(h.forward().and_then(as_dir), Some("b".into()));
         h.visit("x".into()); // from b: c is no longer ahead
-        assert_eq!(h.forward(), None);
-        assert_eq!(h.back(), Some("b".into()));
+        assert!(h.forward().is_none());
+        assert_eq!(h.back().and_then(as_dir), Some("b".into()));
         h.visit("x".into()); h.visit("x".into()); // same folder twice is one step
         assert_eq!(h.v.len(), 3);
     }
@@ -530,19 +547,47 @@ mod tests {
     fn history_goes_past_a_folder_that_is_gone() {
         let mut h = Hist::default();
         for p in ["a", "gone", "b", "gone", "c"] { h.visit(p.into()); }
-        assert_eq!(h.back(), Some("gone".into())); // c stays on screen
+        assert_eq!(h.back().and_then(as_dir), Some("gone".into())); // c stays on screen
         h.skip(Path::new("gone"), Path::new("c"));
-        assert_eq!(h.back(), Some("b".into()));
-        assert_eq!(h.forward(), Some("c".into()));
+        assert_eq!(h.back().and_then(as_dir), Some("b".into()));
+        assert_eq!(h.forward().and_then(as_dir), Some("c".into()));
         h.back();
         h.back();
         h.skip(Path::new("gone"), Path::new("b"));
         h.visit("x".into());
-        assert_eq!(h.v, ["a", "b", "x"].map(PathBuf::from));
+        let dirs: Vec<String> = h.v.iter().filter_map(|s| match s {
+            TrailStep::Dir(p) => Some(p.to_string_lossy().into_owned()),
+            TrailStep::Search(_) => None,
+        }).collect();
+        assert_eq!(dirs, ["a", "b", "x"]);
         h.back();
-        assert_eq!(h.forward(), Some("x".into()));
+        assert_eq!(h.forward().and_then(as_dir), Some("x".into()));
         h.skip(Path::new("x"), Path::new("b")); // the same the other way
-        assert_eq!((h.back(), h.forward()), (Some("a".into()), Some("b".into())));
+        assert_eq!((h.back().and_then(as_dir), h.forward().and_then(as_dir)), (Some("a".into()), Some("b".into())));
+    }
+
+    #[test]
+    fn search_results_sit_on_the_trail_between_their_folder_and_where_one_went_from_them() {
+        let mut h = Hist::default();
+        for p in ["a", "b"] { h.visit(p.into()); }
+        h.visit_search(search_view("b", "q"));
+        h.visit("c".into()); // a folder hit was opened from the results
+        assert!(matches!(h.back(), Some(TrailStep::Search(v)) if v.dir == Path::new("b") && v.query == "q"));
+        assert_eq!(h.back().and_then(as_dir), Some("b".into()));
+        assert!(matches!(h.forward(), Some(TrailStep::Search(v)) if v.query == "q"));
+        assert_eq!(h.forward().and_then(as_dir), Some("c".into()));
+    }
+
+    #[test]
+    fn a_search_view_already_on_the_trail_is_brought_up_to_date_in_place() {
+        let mut h = Hist::default();
+        for p in ["a", "b", "c"] { h.visit(p.into()); }
+        h.back(); // at b, c still ahead
+        h.visit_search(search_view("b", "first"));
+        h.visit_search(search_view("b", "second"));
+        assert!(matches!(h.v.get(h.pos), Some(TrailStep::Search(v)) if v.query == "second"));
+        assert_eq!(h.v.len(), 4); // a, b, the one search step, c
+        assert_eq!(h.forward().and_then(as_dir), Some("c".into()));
     }
 
     #[test]

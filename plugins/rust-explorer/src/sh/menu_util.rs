@@ -189,6 +189,7 @@ pub(super) unsafe fn insert_selection_extras<T: AsRef<str>>(cm: &IContextMenu, m
         }
     }
     let ins = |pos: u32, id: u32, text: &str| unsafe {
+        let text = extra_text(id, text);
         let t: Vec<u16> = text.encode_utf16().chain([0]).collect();
         let _ = InsertMenuW(menu, pos, MF_BYPOSITION | MF_STRING, id as usize, PCWSTR(t.as_ptr()));
     };
@@ -221,6 +222,12 @@ pub(super) unsafe fn prepare_shell_menu<T: AsRef<str>>(cm: &IContextMenu, menu: 
     }
 }
 
+/// Native menus take a row's key only from "&"; our own popup spells it "(Z)" in the text. The Shell's copy of
+/// that row gets the "&", which its painter shows as the same "(Z)" with Z underlined.
+fn extra_text(id: u32, text: &str) -> String {
+    if id == crate::MENU_OPEN_NOTEPAD { text.replace("(Z)", "(&Z)") } else { text.to_string() }
+}
+
 /// Adds custom WinRust entries to a Shell menu, either prepended at the top or appended at the bottom.
 pub(super) unsafe fn insert_extra_items<T: AsRef<str>>(menu: HMENU, extra: &[(u32, T)], at_bottom: bool) {
     if extra.is_empty() { return; }
@@ -229,14 +236,16 @@ pub(super) unsafe fn insert_extra_items<T: AsRef<str>>(menu: HMENU, extra: &[(u3
         if at_bottom {
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             for (id, text) in extra {
-                let t: Vec<u16> = text.as_ref().encode_utf16().chain([0]).collect();
+                let text = extra_text(*id, text.as_ref());
+                let t: Vec<u16> = text.encode_utf16().chain([0]).collect();
                 let flags = if *id == crate::MENU_BG_FULL && full_checked { MF_STRING | MF_CHECKED } else { MF_STRING };
                 let _ = AppendMenuW(menu, flags, *id as usize, PCWSTR(t.as_ptr()));
             }
         } else {
             let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null());
             for (id, text) in extra.iter().rev() {
-                let t: Vec<u16> = text.as_ref().encode_utf16().chain([0]).collect();
+                let text = extra_text(*id, text.as_ref());
+                let t: Vec<u16> = text.encode_utf16().chain([0]).collect();
                 let flags = if *id == crate::MENU_BG_FULL && full_checked { MF_BYPOSITION | MF_STRING | MF_CHECKED } else { MF_BYPOSITION | MF_STRING };
                 let _ = InsertMenuW(menu, 0, flags, *id as usize, PCWSTR(t.as_ptr()));
             }
@@ -308,5 +317,11 @@ mod tests {
         assert!(!is_start_pin_verb("pintohome"));
         assert!(!is_start_pin_verb("unpinfromhome"));
         assert!(!is_start_pin_verb("taskbarpin"));
+    }
+
+    #[test]
+    fn the_notepad_extra_row_gets_the_shell_mnemonic() {
+        assert_eq!(extra_text(crate::MENU_OPEN_NOTEPAD, "Open with Notepad(Z)"), "Open with Notepad(&Z)");
+        assert_eq!(extra_text(crate::MENU_CODE, "Open in VS Code"), "Open in VS Code");
     }
 }

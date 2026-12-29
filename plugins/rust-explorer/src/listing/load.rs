@@ -53,6 +53,7 @@ fn notify_shell_if_needed(network_refresh: bool, dir: &Path, notify: impl FnOnce
 type Ready = (Option<std::time::SystemTime>, (usize, bool), Vec<Row>);
 
 fn load_with(h: HWND, dir: PathBuf, ready: Option<Ready>) {
+    if ui::searching() && !NAV.load(Relaxed) { remember_search_view(); } // leaving the results for a folder: Back finds them again
     let moved = ST.with_borrow(|st| st.dir != dir);
     if moved || ui::searching() { wm::NETWORK_NAV.bump(); } // hits still on their way must not take the folder's place
     let seen = ready.as_ref().map_or_else(|| changed_at(&dir), |r| r.0); // taken before reading, so a change in between is not missed
@@ -101,6 +102,7 @@ pub(super) fn show_loading(h: HWND, dir: PathBuf) {
 }
 
 fn show(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, rows: Vec<Row>, sort: (usize, bool), quiet: bool) {
+    if ui::searching() && !NAV.load(Relaxed) { remember_search_view(); }
     SORT_COL.store(sort.0, Relaxed);
     SORT_ASC.store(sort.1, Relaxed);
     remember_scroll();

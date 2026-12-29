@@ -17,6 +17,9 @@ pub(super) fn show_title(h: HWND, q: &str, n: usize, where_: &str, more: &str, l
     TITLE.set((where_.into(), more.into()));
 }
 
+/// What the title says besides the query and the count: (where, note).
+pub(super) fn title_now() -> (String, String) { TITLE.with_borrow(|t| t.clone()) }
+
 /// A file job ended: a folder is read again. Search results (also one still running) stay, without the hits that are gone.
 pub(crate) fn after_job(h: HWND) {
     if !ui::searching() { return reload_kept(h); }

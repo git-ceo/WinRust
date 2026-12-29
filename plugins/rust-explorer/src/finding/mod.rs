@@ -123,6 +123,40 @@ fn prepare_search_list(h: HWND, q: &str, rows: Vec<Row>, where_: &str, more: &st
     details::refresh();
 }
 
+/// The search results (or the Recent page) as they are on screen now go on the trail, so that Back can show them again.
+pub(crate) fn remember_search_view() {
+    let Some(query) = ui::search_query() else { return };
+    let selected = selected().2;
+    let (dir, rows) = ST.with_borrow(|st| (st.dir.clone(), st.rows.clone()));
+    let (where_, more) = gone::title_now();
+    let view = SearchView { dir, query, scope: ui::search_scope(), rows, where_, more, selected, live: search_live() };
+    ST.with_borrow_mut(|st| st.hist.visit_search(view));
+}
+
+/// Back / forward to the search results kept on the trail: the same hits come up again over the folder they were found
+/// in, without asking the disk or the index; nothing still on its way may land on them.
+pub(crate) fn restore_search(h: HWND, view: SearchView) {
+    let SearchView { dir, query, scope, rows, where_, more, selected, live } = view;
+    wm::NETWORK_NAV.bump(); // a folder or a newer search still being read must not take their place
+    ui::set_asking(false);
+    ui::set_search_scope(scope);
+    let (tab, active, edit) = ST.with_borrow_mut(|st| {
+        if let Some(t) = st.tabs.get_mut(st.active) { t.set_dir(dir.clone()); }
+        st.dir = dir.clone();
+        (st.tab, st.active, st.edit)
+    });
+    unsafe { SetWindowTextW(edit, w(&address_text(&dir)).as_ptr()) };
+    shellwin::navigated(h as isize, &dir);
+    prepare_search_list(h, &query, rows, &where_, &more, false);
+    if !desk() { unsafe { SetFocus(ST.with_borrow(|st| st.list)) }; } // the hits take the keys again, as after a search
+    tab_text(tab, active, &label(&dir), false);
+    ui::nav_follow();
+    ui::nav_dirty();
+    ui::place_edit(tab);
+    if live { search(h, &query); } // it was still running when left: finish it afresh, not on the hits that had come
+    else { unsafe { select_paths(&selected) } };
+}
+
 fn start_local_search(h: HWND, root: PathBuf, q: String, where_: String) {
     prepare_search_list(h, &q, Vec::new(), &where_, "", true);
     let era = wm::LISTING.current();

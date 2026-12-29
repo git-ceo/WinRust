@@ -61,24 +61,54 @@ impl Row {
     pub(crate) fn shown_time(&self) -> u64 { self.display_date.unwrap_or(self.time) }
 }
 
-/// Back / forward trail of visited folders (one for the whole window, not per tab).
+/// One step of the Back / Forward trail: a folder, or search results (the Recent page too) as they were shown.
+#[derive(Clone)]
+pub(crate) enum TrailStep { Dir(PathBuf), Search(Box<SearchView>) }
+
+/// Search results kept on the trail, so that Back brings the very same hits up again instead of searching anew.
+#[derive(Clone)]
+pub(crate) struct SearchView {
+    pub(crate) dir: PathBuf, // the folder the search was started in; its tab and pane highlight stay behind the hits
+    pub(crate) query: String,
+    pub(crate) scope: crate::finding::SearchScope,
+    pub(crate) rows: Vec<Row>,
+    pub(crate) where_: String, // the window title's whereabouts and note, as `show_title` keeps them
+    pub(crate) more: String,
+    pub(crate) selected: Vec<PathBuf>,
+    pub(crate) live: bool, // still searching when kept: Back runs it again rather than rest on the hits that had come
+}
+
+/// Back / forward trail of visited folders and search views (one for the whole window, not per tab).
 #[derive(Default)]
-pub(crate) struct Hist { pub(crate) v: Vec<PathBuf>, pub(crate) pos: usize }
+pub(crate) struct Hist { pub(crate) v: Vec<TrailStep>, pub(crate) pos: usize }
 impl Hist {
     pub(crate) fn visit(&mut self, p: PathBuf) {
-        if self.v.get(self.pos) == Some(&p) { return; }
+        if matches!(self.v.get(self.pos), Some(TrailStep::Dir(d)) if *d == p) { return; }
         self.v.truncate(self.pos + usize::from(!self.v.is_empty())); // a new visit drops the forward trail
-        self.v.push(p);
+        self.v.push(TrailStep::Dir(p));
         self.pos = self.v.len() - 1;
     }
-    pub(crate) fn back(&mut self) -> Option<PathBuf> { if self.pos > 0 { self.pos -= 1; Some(self.v[self.pos].clone()) } else { None } }
-    pub(crate) fn forward(&mut self) -> Option<PathBuf> { if self.pos + 1 < self.v.len() { self.pos += 1; Some(self.v[self.pos].clone()) } else { None } }
+    /// Puts a search view in the step after where the trail stands (or on the search step it already stands on, brought
+    /// up to date: a new query, hits that came or went). What lies ahead stays ahead until the next folder visit drops it,
+    /// so Forward from fresh results still works and Back from that folder stops at the results.
+    pub(crate) fn visit_search(&mut self, view: SearchView) {
+        let step = TrailStep::Search(Box::new(view));
+        if matches!(self.v.get(self.pos), Some(TrailStep::Search(_))) {
+            self.v[self.pos] = step;
+            return;
+        }
+        let at = (self.pos + 1).min(self.v.len());
+        self.v.insert(at, step);
+        self.pos = at;
+    }
+    pub(crate) fn back(&mut self) -> Option<TrailStep> { if self.pos > 0 { self.pos -= 1; Some(self.v[self.pos].clone()) } else { None } }
+    pub(crate) fn forward(&mut self) -> Option<TrailStep> { if self.pos + 1 < self.v.len() { self.pos += 1; Some(self.v[self.pos].clone()) } else { None } }
     /// Back or forward led to `gone`, which cannot be opened any more, and `shown` stays on screen: the trail stands there
     /// again, without `gone`, so the next press goes past it.
     pub(crate) fn skip(&mut self, gone: &Path, shown: &Path) {
-        if self.v.get(self.pos).is_none_or(|p| p != gone) { return; }
+        if !matches!(self.v.get(self.pos), Some(TrailStep::Dir(p)) if p == gone) { return; }
         self.v.remove(self.pos);
-        if self.v.get(self.pos).is_none_or(|p| p != shown) { self.pos = self.pos.saturating_sub(1); }
+        if !matches!(self.v.get(self.pos), Some(TrailStep::Dir(p)) if p == shown) { self.pos = self.pos.saturating_sub(1); }
     }
 }
 
@@ -201,6 +231,7 @@ pub(crate) const MENU_CUT: u32 = 0x9012;
 pub(crate) const MENU_COPY: u32 = 0x9013;
 pub(crate) const MENU_COPY_PATH: u32 = 0x9014;
 pub(crate) const MENU_OPEN_PATH: u32 = 0x9022;
+pub(crate) const MENU_OPEN_NOTEPAD: u32 = 0x9023;
 pub(crate) const MENU_DELETE: u32 = 0x9015;
 pub(crate) const MENU_PROPERTIES: u32 = 0x9016;
 pub(crate) const MENU_MORE: u32 = 0x9017;

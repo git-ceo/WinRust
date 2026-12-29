@@ -79,6 +79,9 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         if single && paths[0].is_file() {
             add(MENU_OPEN_WITH, "\u{E7AC}", t!("Открыть с помощью…", "Open with…", ar: "فتح باستخدام…", pt: "Abrir com…", zh: "打开方式…", es: "Abrir con…", de: "Öffnen mit…", fr: "Ouvrir avec…", tw: "開啟檔案…", uk: "Відкрити за допомогою…", pl: "Otwórz za pomocą…"));
         }
+        if extra.iter().any(|e| e.0 == MENU_OPEN_NOTEPAD) {
+            menu::item_key(m, MENU_OPEN_NOTEPAD as usize, "\u{E70F}", notepad_label(), 'Z');
+        }
         reuse(MENU_WALLPAPER, "\u{E7F4}");
         for i in 0..WALLPAPER_SCREENS as u32 { reuse(MENU_WALLPAPER_SCREEN + i, "\u{E7F4}"); }
         reuse(MENU_LOCATION, "\u{E838}");
@@ -122,6 +125,11 @@ pub(super) fn delete_label() -> &'static str { t!("Удалить", "Delete", ar
 /// "Open path" is for one real filesystem item: it shows the folder that holds it in a window of its own, the item selected.
 fn show_open_path(paths: &[PathBuf]) -> bool {
     matches!(paths, [p] if p.is_absolute() && !sh::is_portable(p))
+}
+
+/// Notepad opens one file of the disk: no folder, archive entry or portable device.
+fn show_notepad(paths: &[PathBuf]) -> bool {
+    matches!(paths, [p] if p.is_file() && !sh::is_portable(p))
 }
 
 /// WinRust's own Start pins cover shortcut and program entries; the bar reloads its list when Start opens.
@@ -190,6 +198,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         (MENU_ZIP, t!("Сжать в ZIP", "Compress to ZIP", ar: "ضغط إلى ZIP", ja: "ZIP に圧縮", pt: "Compactar em ZIP", zh: "压缩为 ZIP", es: "Comprimir en ZIP", de: "In ZIP-Datei komprimieren", fr: "Compresser en ZIP", tr: "ZIP olarak sıkıştır", tw: "壓縮為 ZIP", uk: "Стиснути в ZIP", pl: "Kompresuj do ZIP")),
     ];
     if show_open_path(paths) { extra.push((MENU_OPEN_PATH, open_path_label())); }
+    if show_notepad(paths) { extra.push((MENU_OPEN_NOTEPAD, notepad_label())); }
     if can_make_shortcuts(paths, dir) { extra.insert(0, (MENU_SHORTCUT_DESKTOP, send_to_desktop_label())); }
     if !desk() && matches!(paths, [p] if p.is_dir()) { extra.insert(0, (MENU_OPEN_TAB, open_tab_label())); }
     if !paths.is_empty() && code().is_some() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) {
@@ -255,6 +264,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         Ok(sh::MenuChoice::Custom(MENU_OPEN)) => unsafe { open_all(h, paths.iter().map(|p| (p.clone(), p.is_dir())).collect(), false) },
         Ok(sh::MenuChoice::Custom(MENU_OPEN_TAB)) => if let [p] = paths { tab_open(p.clone()); },
         Ok(sh::MenuChoice::Custom(MENU_OPEN_WITH)) => openwith::open_with(h, &paths[0]),
+        Ok(sh::MenuChoice::Custom(MENU_OPEN_NOTEPAD)) => if let [p] = paths { open_notepad(h, p) },
         Ok(sh::MenuChoice::Custom(MENU_RUNAS)) => crate::actions::run_admin(h, &paths[0], None),
         Ok(sh::MenuChoice::Custom(MENU_EDIT)) => run_verb(h, &paths[0], "edit"),
         Ok(sh::MenuChoice::Custom(MENU_PS_RUN)) => run_verb(h, &paths[0], "Windows.PowerShell.Run"),
@@ -326,5 +336,24 @@ mod open_path_tests {
         assert!(!show_open_path(&[]));
         assert!(!show_open_path(&[PathBuf::from(r"D:\a.txt"), PathBuf::from(r"D:\b.txt")]));
         assert!(!show_open_path(&[PathBuf::from("annual.txt")]));
+    }
+}
+
+#[cfg(test)]
+mod notepad_tests {
+    use super::show_notepad;
+
+    #[test]
+    fn notepad_is_offered_for_one_file_on_disk_only() {
+        let dir = std::env::temp_dir().join(format!("rx-notepad-menu-{}", std::process::id()));
+        let (one, two) = (dir.join("one.txt"), dir.join("two.txt"));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in [&one, &two] { std::fs::write(f, b"x").unwrap(); }
+        assert!(show_notepad(std::slice::from_ref(&one)));
+        assert!(!show_notepad(&[one.clone(), two]));
+        assert!(!show_notepad(std::slice::from_ref(&dir)));
+        assert!(!show_notepad(&[dir.join("missing.txt")]));
+        assert!(!show_notepad(&[]));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -5,15 +5,22 @@ pub(super) use view::wheel_steps;
 use super::*;
 const SEE_MASK_FLAG_NO_UI: u32 = 0x0000_0400;
 
-/// Back / forward along the visited-folder trail. Search results are not on it: from them Back leads to the folder they cover.
+/// Back / forward along the trail of folders and search views. Leaving the results by Back or Forward keeps them on
+/// the trail as the step they are on, so the other way brings them back; from fresh results Back still leads to the
+/// folder they cover.
 pub(super) fn nav(h: HWND, back: bool) {
-    if back && ui::searching() { return go(h, cur_dir()); }
-    let to = ST.with_borrow_mut(|st| if back { st.hist.back() } else { st.hist.forward() });
-    if let Some(p) = to {
-        NAV.store(true, Relaxed);
-        go(h, p.clone());
-        NAV.store(false, Relaxed);
-        scrolls::restore(&p); // a folder still being read: `reader::opened` does it
+    if ui::searching() { remember_search_view(); }
+    let step = ST.with_borrow_mut(|st| if back { st.hist.back() } else { st.hist.forward() });
+    match step {
+        Some(TrailStep::Search(view)) => finding::restore_search(h, *view),
+        Some(TrailStep::Dir(p)) => {
+            NAV.store(true, Relaxed);
+            go(h, p.clone());
+            NAV.store(false, Relaxed);
+            scrolls::restore(&p); // a folder still being read: `reader::opened` does it
+        }
+        None if back && ui::searching() => go(h, cur_dir()),
+        None => {}
     }
 }
 

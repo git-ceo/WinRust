@@ -221,6 +221,7 @@ pub unsafe fn init_shell_popup(m: HMENU) {
                 id if id == crate::MENU_CMD || id == crate::MENU_TERM || crate::menus::terminals::is_custom_term_id(id) => "\u{E756}",
                 crate::menus::terminals::MENU_CUSTOM_TERM_EDIT => "\u{E713}",
                 crate::MENU_CODE => "\u{E943}",
+                crate::MENU_OPEN_NOTEPAD => "\u{E70F}",
                 crate::MENU_CALC_SIZE => "\u{E9D9}",
                 crate::MENU_CHECKSUM => "\u{E928}",
                 _ => "",
@@ -441,6 +442,20 @@ mod tests {
             assert_eq!(menu_char(m, b'D' as u16), Some((MNC_EXECUTE << 16) as isize));
             assert_eq!(menu_char(m, b'R' as u16), Some((1 | MNC_EXECUTE << 16) as isize));
             assert_eq!(menu_char(m, b'T' as u16), None);
+            DestroyMenu(m);
+            ITEMS.with_borrow_mut(Vec::clear);
+        }
+    }
+
+    #[test]
+    fn notepad_row_answers_to_z_while_the_menu_is_open() {
+        unsafe {
+            let m = CreatePopupMenu();
+            item(m, 1, "", "Open", false);
+            item_key(m, crate::MENU_OPEN_NOTEPAD as usize, "", "Open with Notepad(Z)", 'Z');
+            assert_eq!(menu_char(m, b'z' as u16), Some((1 | MNC_EXECUTE << 16) as isize));
+            assert_eq!(menu_char(m, b'Z' as u16), Some((1 | MNC_EXECUTE << 16) as isize));
+            assert_eq!(menu_char(m, b'n' as u16), None); // Z is the key, not a letter of the words
             DestroyMenu(m);
             ITEMS.with_borrow_mut(Vec::clear);
         }
