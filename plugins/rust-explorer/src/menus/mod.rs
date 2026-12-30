@@ -95,7 +95,7 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
         let goto_entries = goto::append_submenu(m, paths, None);
         if shortcut {
             add(MENU_SHORTCUT, "\u{E71B}", create_shortcut_label()); // Windows' own is in the long menu only (#1888)
-            add(MENU_SHORTCUT_DESKTOP, "\u{E71B}", send_to_desktop_label());
+            menu::item_key(m, MENU_SHORTCUT_DESKTOP as usize, "\u{E71B}", send_to_desktop_label(), 'S');
         }
         reuse(MENU_RENAME, "\u{E8AC}");
         menu::item_key(m, MENU_DELETE as usize, "\u{E74D}", delete_label(), 'D');

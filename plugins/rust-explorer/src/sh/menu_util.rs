@@ -222,10 +222,14 @@ pub(super) unsafe fn prepare_shell_menu<T: AsRef<str>>(cm: &IContextMenu, menu: 
     }
 }
 
-/// Native menus take a row's key only from "&"; our own popup spells it "(Z)" in the text. The Shell's copy of
-/// that row gets the "&", which its painter shows as the same "(Z)" with Z underlined.
+/// Native menus take a row's key only from "&"; our own popup spells it "(Z)" or "(S)" in the text. The Shell's copy of
+/// that row gets the "&", which its painter shows as the same "(Z)" or "(S)" with the key underlined.
 fn extra_text(id: u32, text: &str) -> String {
-    if id == crate::MENU_OPEN_NOTEPAD { text.replace("(Z)", "(&Z)") } else { text.to_string() }
+    match id {
+        crate::MENU_OPEN_NOTEPAD => text.replace("(Z)", "(&Z)"),
+        crate::MENU_SHORTCUT_DESKTOP => text.replace("(S)", "(&S)"),
+        _ => text.to_string(),
+    }
 }
 
 /// Adds custom WinRust entries to a Shell menu, either prepended at the top or appended at the bottom.
@@ -323,5 +327,11 @@ mod tests {
     fn the_notepad_extra_row_gets_the_shell_mnemonic() {
         assert_eq!(extra_text(crate::MENU_OPEN_NOTEPAD, "Open with Notepad(Z)"), "Open with Notepad(&Z)");
         assert_eq!(extra_text(crate::MENU_CODE, "Open in VS Code"), "Open in VS Code");
+    }
+
+    #[test]
+    fn the_desktop_shortcut_extra_row_gets_the_shell_mnemonic() {
+        assert_eq!(extra_text(crate::MENU_SHORTCUT_DESKTOP, "发送到桌面快捷方式(S)"), "发送到桌面快捷方式(&S)");
+        assert_eq!(extra_text(crate::MENU_SHORTCUT_DESKTOP, "Send to desktop (create shortcut)"), "Send to desktop (create shortcut)");
     }
 }

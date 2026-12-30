@@ -86,11 +86,27 @@ pub unsafe fn item(m: HMENU, id: usize, glyph: &'static str, label: &str, checke
     insert(m, id, label, glyph, checked, false, std::ptr::null_mut());
 }
 
+/// Native menu text of an `item_key` row: Windows' own keyboard matching only knows "&" mnemonics, and an explicit
+/// one also wins over a plain row that merely starts with the same letter ("SHA-256 …" used to take S from "Send to
+/// desktop (S)"). Other "&" are doubled so they stay text; our painting keeps using `Entry.label`.
+fn keyed_label(label: &str, key: char) -> String {
+    let text = label.replace('&', "&&");
+    let marker = format!("({key})");
+    match text.find(&marker) {
+        Some(i) => format!("{}(&{key}){}", &text[..i], &text[i + marker.len()..]),
+        None => format!("{text}(&{key})"),
+    }
+}
+
 /// An item whose key is shown in the label itself, e.g. "删除(D)": pressing D while the menu is open picks the row.
 /// Unlike the Shell's "&" mnemonics this does not touch the label, so a "&" in text still shows as written.
+/// The key goes into the native string as well: Windows answers it before WM_MENUCHAR reaches `menu_char`.
 pub unsafe fn item_key(m: HMENU, id: usize, glyph: &'static str, label: &str, key: char) {
     insert(m, id, label, glyph, false, false, std::ptr::null_mut());
     ITEMS.with_borrow_mut(|v| if let Some(e) = v.last_mut() { e.accel = Some(key); });
+    let mut text: Vec<u16> = keyed_label(label, key).encode_utf16().chain([0]).collect();
+    let mi = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_STRING, cch: (text.len() - 1) as u32, dwTypeData: text.as_mut_ptr(), ..Default::default() };
+    SetMenuItemInfoW(m, id as u32, 0, &mi);
 }
 
 /// An item with a picture of its own (a 32-bit bitmap, e.g. a program's icon) in the place of the glyph. The caller deletes the bitmap
@@ -456,6 +472,30 @@ mod tests {
             assert_eq!(menu_char(m, b'z' as u16), Some((1 | MNC_EXECUTE << 16) as isize));
             assert_eq!(menu_char(m, b'Z' as u16), Some((1 | MNC_EXECUTE << 16) as isize));
             assert_eq!(menu_char(m, b'n' as u16), None); // Z is the key, not a letter of the words
+            DestroyMenu(m);
+            ITEMS.with_borrow_mut(Vec::clear);
+        }
+    }
+
+    #[test]
+    fn keyed_native_text_marks_the_key_and_keeps_other_ampersands_as_text() {
+        assert_eq!(keyed_label("发送到桌面快捷方式(S)", 'S'), "发送到桌面快捷方式(&S)");
+        assert_eq!(keyed_label("Open with Notepad", 'Z'), "Open with Notepad(&Z)");
+        assert_eq!(keyed_label("AT&T(T)", 'T'), "AT&&T(&T)");
+    }
+
+    #[test]
+    fn desktop_shortcut_row_answers_to_s_while_the_menu_is_open() {
+        unsafe {
+            let m = CreatePopupMenu();
+            item(m, 1, "", "Open", false);
+            item_key(m, crate::MENU_SHORTCUT_DESKTOP as usize, "", "发送到桌面快捷方式(S)", 'S');
+            let mut shown = [0u16; 64];
+            let n = GetMenuStringW(m, crate::MENU_SHORTCUT_DESKTOP, shown.as_mut_ptr(), shown.len() as i32, 0) as usize;
+            assert_eq!(String::from_utf16_lossy(&shown[..n]), "发送到桌面快捷方式(&S)");
+            assert_eq!(menu_char(m, b's' as u16), Some((1 | MNC_EXECUTE << 16) as isize));
+            assert_eq!(menu_char(m, b'S' as u16), Some((1 | MNC_EXECUTE << 16) as isize));
+            assert_eq!(menu_char(m, b'd' as u16), None); // S is the key, not a letter of the words
             DestroyMenu(m);
             ITEMS.with_borrow_mut(Vec::clear);
         }

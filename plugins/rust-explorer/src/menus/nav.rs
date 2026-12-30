@@ -45,7 +45,7 @@ fn quick_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &st
         menu::sep(m);
         if real {
             add(MENU_COPY_PATH, "\u{E71B}", copy_path_label());
-            if can_make_shortcuts(&[path.to_path_buf()], path) { add(MENU_SHORTCUT_DESKTOP, "\u{E71B}", send_to_desktop_label()); }
+            if can_make_shortcuts(&[path.to_path_buf()], path) { menu::item_key(m, MENU_SHORTCUT_DESKTOP as usize, "\u{E71B}", send_to_desktop_label(), 'S'); }
             if wt().is_some() { add(MENU_TERM, "\u{E756}", term_label()); } else { add(MENU_CMD, "\u{E756}", cmd_label()); }
             for e in custom_terms { add(e.id, "\u{E756}", &e.terminal.label); }
             add(MENU_PROPERTIES, "\u{E946}", properties_label());
