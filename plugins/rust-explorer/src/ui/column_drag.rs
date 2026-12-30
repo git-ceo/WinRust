@@ -7,7 +7,7 @@ const MK_LBUTTON: usize = 0x0001;
 
 /// A divider being dragged: its column, how far from the divider it was taken, the widths at the start.
 #[derive(Clone, Copy)]
-struct Drag { k: usize, grip: i32, from: [i32; 5] }
+struct Drag { k: usize, grip: i32, from: [i32; 6] }
 
 thread_local! {
     static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
@@ -19,21 +19,22 @@ fn target(d: &Drag, x: i32) -> i32 { x - d.grip - d.from[..d.k].iter().sum::<i32
 
 /// Applies a divider drag on the list: from the widths `from` it began with, column `k` goes to `target` px within the
 /// limits (see `resized`). Dragging back gives the columns pushed together their room again.
-unsafe fn resize_column(list: HWND, from: [i32; 5], k: usize, target: i32) {
+unsafe fn resize_column(list: HWND, from: [i32; 6], k: usize, target: i32) {
     let fit = fitted::on();
-    if k > if fit { 4 } else { 3 } || !columns_resizable(list) { return; }
-    let min = COL_MIN.with(|c| c.get());
-    let mins = [sc(200), min[0], min[1], min[2], min[3]];
+    let n = ncols();
+    if k >= if fit { n } else { n - 1 } || !columns_resizable(list) { return; }
+    let mut mins = min_display();
+    mins[0] = sc(200);
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(list, &mut cr);
     let next = if fit {
         fitted::resized(from, mins, k, target, columns_right(cr.right))
     } else {
-        let from = grown(from, min); // a folder size that arrived meanwhile may need more room than at the start
-        resized(from, mins, k, target).unwrap_or(from)
+        let from = grown(from, mins); // a folder size that arrived meanwhile may need more room than at the start
+        resized(from, mins, k, target, n).unwrap_or(from)
     };
     if fit && k == 0 { fitted::dragged(next[0]); }
-    COL_W.set([next[1], next[2], next[3], next[4]]);
+    COL_W.set(side_widths(next, path_column()));
     let cur = widths_now(list);
     let Some(left) = changed_from(cur, next, sc(60)) else { return };
     // on a big screen most of the list is the names left of the divider, which stay as they are: drawing them again for
@@ -106,7 +107,9 @@ pub(crate) unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LP
             if ht.flags & HHT_ONDIVIDER != 0 {
                 let list = GetParent(h);
                 let k = ht.iItem;
-                if m == WM_LBUTTONDOWN && (0..if fitted::on() { 5 } else { 4 }).contains(&k) && columns_resizable(list) {
+                let n = ncols() as i32;
+                let dividers = 0..if fitted::on() { n } else { n - 1 };
+                if m == WM_LBUTTONDOWN && dividers.contains(&k) && columns_resizable(list) {
                     let (k, from, x) = (k as usize, widths_now(list), ht.pt.x);
                     DRAG.set(Some(Drag { k, grip: x - from[..=k].iter().sum::<i32>(), from }));
                     SetCapture(h);
@@ -144,7 +147,7 @@ mod tests {
 
     #[test]
     fn a_divider_keeps_its_distance_from_the_pointer() {
-        let from = [400, 120, 80, 60, 90];
+        let from = [400, 120, 80, 60, 90, 70];
         let d = Drag { k: 1, grip: -3, from };
         assert_eq!(target(&d, 517), 120, "taken 3 px left of the divider: nothing jumps on the press");
         assert_eq!(target(&d, 537), 140);
@@ -152,24 +155,25 @@ mod tests {
 
     #[test]
     fn dragging_there_and_back_restores_the_widths() {
-        let (from, min) = ([400, 120, 80, 60, 90], [200, 100, 60, 50, 80]);
-        assert_eq!(resized(from, min, 0, 440), Some([440, 100, 60, 60, 90]));
-        assert_eq!(resized(from, min, 0, 400), None, "back where it began: the widths of the start");
+        let (from, min) = ([400, 120, 80, 60, 90, 70], [200, 100, 60, 50, 80, 50]);
+        assert_eq!(resized(from, min, 0, 440, 6), Some([440, 100, 60, 60, 90, 70]));
+        assert_eq!(resized(from, min, 0, 400, 6), None, "back where it began: the widths of the start");
     }
 
     #[test]
     fn only_what_moves_is_drawn_again() {
-        let cur = [400, 120, 80, 60, 90];
-        assert_eq!(changed_from(cur, [380, 140, 80, 60, 90], 60), Some(320), "the names left of their cut stay");
-        assert_eq!(changed_from(cur, [440, 100, 60, 60, 90], 60), Some(340));
-        assert_eq!(changed_from(cur, [400, 100, 100, 60, 90], 60), Some(400));
-        assert_eq!(changed_from(cur, [400, 120, 80, 60, 120], 60), Some(660));
+        let cur = [400, 120, 80, 60, 90, 70];
+        assert_eq!(changed_from(cur, [380, 140, 80, 60, 90, 70], 60), Some(320), "the names left of their cut stay");
+        assert_eq!(changed_from(cur, [440, 100, 60, 60, 90, 70], 60), Some(340));
+        assert_eq!(changed_from(cur, [400, 100, 100, 60, 90, 70], 60), Some(400));
+        assert_eq!(changed_from(cur, [400, 120, 80, 60, 120, 70], 60), Some(660));
+        assert_eq!(changed_from(cur, [400, 120, 80, 60, 90, 90], 60), Some(750), "the path column");
         assert_eq!(changed_from(cur, cur, 60), None);
     }
 
     #[test]
     fn a_minimum_that_grew_takes_its_room_from_the_name() {
-        assert_eq!(grown([400, 120, 80, 60, 90], [100, 60, 75, 80]), [385, 120, 80, 75, 90]);
-        assert_eq!(grown([400, 120, 80, 60, 90], [100, 60, 50, 80]), [400, 120, 80, 60, 90]);
+        assert_eq!(grown([400, 120, 80, 60, 90, 70], [0, 100, 60, 75, 80, 50]), [385, 120, 80, 75, 90, 70]);
+        assert_eq!(grown([400, 120, 80, 60, 90, 70], [0, 100, 60, 50, 80, 50]), [400, 120, 80, 60, 90, 70]);
     }
 }

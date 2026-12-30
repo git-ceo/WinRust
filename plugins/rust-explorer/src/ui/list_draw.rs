@@ -134,16 +134,10 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(list, &mut cr);
     thread_local! {
-        static LIST_METRICS: Cell<(isize, [i32; 5], isize, i32, i32)> = const { Cell::new((0, [0; 5], 0, 0, 0)) };
+        static LIST_METRICS: Cell<(isize, [i32; 6], isize, i32, i32)> = const { Cell::new((0, [0; 6], 0, 0, 0)) };
     }
     let fetch_metrics = || {
-        let cw = [
-            SendMessageW(list, LVM_GETCOLUMNWIDTH, 0, 0) as i32,
-            SendMessageW(list, LVM_GETCOLUMNWIDTH, 1, 0) as i32,
-            SendMessageW(list, LVM_GETCOLUMNWIDTH, 2, 0) as i32,
-            SendMessageW(list, LVM_GETCOLUMNWIDTH, 3, 0) as i32,
-            SendMessageW(list, LVM_GETCOLUMNWIDTH, 4, 0) as i32,
-        ];
+        let cw = widths_now(list);
         let himl = SendMessageW(list, LVM_GETIMAGELIST, LVSIL_SMALL as usize, 0);
         let (mut iw, mut ih) = (0, 0);
         ImageList_GetIconSize(himl as _, &mut iw, &mut ih);
@@ -175,6 +169,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             let cw = get_metrics().1;
             let mut x = 0;
             for w in cw {
+                if w <= 0 { continue; }
                 x += w;
                 if x > 1 && x < cr.right { fill(dc, rc(x - 1, top, x, cr.bottom), pal().line, 0); }
             }
@@ -254,7 +249,8 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             if checks::on() && !drives && (sel || hot) { checks::draw(dc, checks::row_box(r.left, pill), sel); }
             // columns from the header widths cached in CDDS_PREPAINT (left of the row = minus the horizontal scroll)
             let (_, cw, himl, iw, ih) = get_metrics();
-            let x = [r.left, r.left + cw[0], r.left + cw[0] + cw[1], r.left + cw[0] + cw[1] + cw[2], r.left + cw[0] + cw[1] + cw[2] + cw[3]];
+            let mut x = [r.left; 7];
+            for k in 0..6 { x[k + 1] = x[k] + cw[k]; }
             let seen = |r: RECT| RectVisible(dc, &r) != 0; // a dragged divider repaints only what is right of it
             let icon_seen = icon >= 0 && seen(rc(0, r.top, x[0] + icon_x() + iw, r.bottom));
             if icon_seen && clip == clipcue::CUT { draw_dimmed(himl, icon, dc, x[0] + icon_x(), (pill.top + pill.bottom - ih) / 2, iw, ih); } // a cut file waits half-faded, like in Explorer
@@ -274,26 +270,42 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             }
             SelectObject(dc, f_det as HFONT);
             let dim = clipcue::ink(if sel { mix(pal().dim, pal().text, 0.45) } else { pal().dim }, card, clip);
-            let details = if drives { drive_text(&name, 1) } else { friendly_date(time) };
-            text(dc, &details, rc(x[1] + sc(CELL_LEFT), pill.top, x[2] - sc(CELL_RIGHT), pill.bottom), dim, DT_LEFT);
-            if let Some(cap) = if drives { drive_info(&name).and_then(|d| d.2) } else { None } {
-                // how full the drive is, right of its free space; a column too narrow for both keeps the number
-                let (right, mid) = (x[2] - sc(10), (pill.top + pill.bottom) / 2);
-                if x[1] + sc(20) + label_width(dc, &details) <= right - sc(USAGE_W) {
-                    usage_bar(dc, rc(right - sc(USAGE_W), mid - sc(3), right, mid - sc(3) + sc(7)), card, cap);
+            if let Some(p) = pos_of(1) {
+                let details = if drives { drive_text(&name, 1) } else { friendly_date(time) };
+                text(dc, &details, rc(x[p] + sc(CELL_LEFT), pill.top, x[p + 1] - sc(CELL_RIGHT), pill.bottom), dim, DT_LEFT);
+                if let Some(cap) = if drives { drive_info(&name).and_then(|d| d.2) } else { None } {
+                    // how full the drive is, right of its free space; a column too narrow for both keeps the number
+                    let (right, mid) = (x[p + 1] - sc(10), (pill.top + pill.bottom) / 2);
+                    if x[p] + sc(20) + label_width(dc, &details) <= right - sc(USAGE_W) {
+                        usage_bar(dc, rc(right - sc(USAGE_W), mid - sc(3), right, mid - sc(3) + sc(7)), card, cap);
+                    }
                 }
             }
-            let kind = if drives { drive_text(&name, 2) } else { type_text(&name, is_dir) };
-            text(dc, &kind, rc(x[2] + sc(CELL_LEFT), pill.top, x[3] - sc(CELL_RIGHT), pill.bottom), dim, DT_LEFT | DT_PATH_ELLIPSIS);
-            if cw[3] > 0 {
-                let value = if drives { Some(drive_text(&name, 3)) } else if size != SIZE_UNKNOWN {
-                    Some(size_text(size))
-                } else if is_dir { smart::preview(&name) } else { None };
-                if let Some(value) = value { text(dc, &value, size_cell(RECT { right: x[4].min(pill.right), ..pill }, cw[3]), dim, DT_RIGHT); }
+            if let Some(p) = pos_of(2) {
+                let kind = if drives { drive_text(&name, 2) } else { type_text(&name, is_dir) };
+                text(dc, &kind, rc(x[p] + sc(CELL_LEFT), pill.top, x[p + 1] - sc(CELL_RIGHT), pill.bottom), dim, DT_LEFT | DT_PATH_ELLIPSIS);
             }
-            if cw[4] > 0 {
-                let av = crate::availability::text(avail);
-                if !av.is_empty() { text(dc, av, rc(x[4] + sc(CELL_LEFT), pill.top, x[4] + cw[4] - sc(CELL_RIGHT), pill.bottom), dim, DT_LEFT | DT_END_ELLIPSIS); }
+            if let Some(p) = pos_of(3) {
+                if cw[p] > 0 {
+                    let value = if drives { Some(drive_text(&name, 3)) } else if size != SIZE_UNKNOWN {
+                        Some(size_text(size))
+                    } else if is_dir { smart::preview(&name) } else { None };
+                    if let Some(value) = value { text(dc, &value, size_cell(RECT { right: x[p + 1].min(pill.right), ..pill }, cw[p]), dim, DT_RIGHT); }
+                }
+            }
+            if let Some(p) = pos_of(4) {
+                if cw[p] > 0 {
+                    let av = crate::availability::text(avail);
+                    if !av.is_empty() { text(dc, av, rc(x[p] + sc(CELL_LEFT), pill.top, x[p + 1] - sc(CELL_RIGHT), pill.bottom), dim, DT_LEFT | DT_END_ELLIPSIS); }
+                }
+            }
+            if let Some(p) = pos_of(5) {
+                if cw[p] > 0 {
+                    let folder = hit_folder(&name);
+                    if !folder.is_empty() {
+                        text(dc, &folder, rc(x[p] + sc(CELL_LEFT), pill.top, x[p + 1] - sc(CELL_RIGHT), pill.bottom), dim, DT_LEFT | DT_PATH_ELLIPSIS);
+                    }
+                }
             }
             SelectObject(dc, of);
             CDRF_SKIPDEFAULT as isize

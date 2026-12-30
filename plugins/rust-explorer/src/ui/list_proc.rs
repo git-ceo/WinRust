@@ -208,7 +208,8 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                     it.cchTextMax = 128;
                     SendMessageW(hdr, HDM_GETITEMW, i, &mut it as *mut _ as isize);
                     let drives = ST.with(|s| s.try_borrow().is_ok_and(|s| this_pc(&s.dir))) && !searching();
-                    let sorted = !drives && SORT_COL.load(Relaxed) == i;
+                    let sorted = !drives && key_at(i) == Some(SORT_COL.load(Relaxed));
+                    let is_size = i == pos_of(3).unwrap_or(3);
                     let arrow = if !sorted { "" } else if SORT_ASC.load(Relaxed) { "  \u{2191}" } else { "  \u{2193}" };
                     let f = kept_font(13, if sorted { 600 } else { 400 }, ui_face()) as HFONT;
                     let of = SelectObject(dc, f);
@@ -216,7 +217,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                     let all = if i == 0 { checks::all_box(r) } else { None };
                     if let Some(b) = all { checks::draw(dc, b, checks::all_marked(h)); }
                     let left = all.map_or(r.left + sc(CELL_LEFT), |b| b.right + sc(8));
-                    text(dc, &format!("{}{arrow}", wstr(buf.as_ptr())), rc(left, r.top, r.right - if i == 3 { size_inset() } else { sc(HEADER_RIGHT) }, r.bottom), if sorted { pal().text } else { pal().dim }, if i == 3 { DT_RIGHT } else { DT_LEFT });
+                    text(dc, &format!("{}{arrow}", wstr(buf.as_ptr())), rc(left, r.top, r.right - if is_size { size_inset() } else { sc(HEADER_RIGHT) }, r.bottom), if sorted { pal().text } else { pal().dim }, if is_size { DT_RIGHT } else { DT_LEFT });
                     SelectObject(dc, of);
                     CDRF_SKIPDEFAULT as isize
                 }

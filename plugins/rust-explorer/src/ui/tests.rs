@@ -102,66 +102,99 @@ mod column_tests {
 
     #[test]
     fn detail_columns_fit_their_content_and_name_takes_the_rest() {
+        // Logical widths: [Name, Date, Type, Size, Availability, Path]; a folder hides Path.
         // a wide list: the detail columns keep their wanted widths, Name gets the rest
-        assert_eq!(column_widths(900, [120, 80, 60, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]), [640, 120, 80, 60, 0]);
-        // a narrow list: the detail columns shrink toward their header widths, Name stays usable
-        let w = column_widths(420, [120, 80, 60, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]);
+        assert_eq!(column_widths(900, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]), [640, 120, 80, 60, 0, 0]);
+        // a narrow list: the detail columns shrink toward their minimums, Name stays usable
+        let w = column_widths(420, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]);
         assert_eq!(w[0], 200);
         assert!(w[1] >= 100 && w[1] <= 120);
         assert!(w[2] >= 60 && w[2] <= 80);
         assert!(w[3] >= 50 && w[3] <= 60);
         assert_eq!(w.iter().sum::<i32>(), 420, "the columns fit the list exactly");
-        // rounding up: both detail columns round up and would be one pixel too wide without settling
-        let w = column_widths(411, [101, 61, 50, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]);
-        assert_eq!(w, [200, 100, 61, 50, 0]);
+        // rounding is settled so the widths never make the columns wider than the list
+        let w = column_widths(411, [101, 61, 50, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]);
+        assert_eq!(w, [200, 100, 61, 50, 0, 0]);
         assert_eq!(w.iter().sum::<i32>(), 411, "rounding never makes the columns wider than the list");
         // narrower than Name plus the headers: no column is cut, the type goes first, then the date, then the size
-        assert_eq!(column_widths(409, [120, 80, 60, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]), [259, 100, 0, 50, 0]);
-        assert_eq!(column_widths(349, [120, 80, 60, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]), [239, 0, 60, 50, 0], "the type fits where the date does not");
-        assert_eq!(column_widths(300, [120, 80, 60, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]), [250, 0, 0, 50, 0]);
-        assert_eq!(column_widths(349, [120, 80, 60, 0], [100, 60, 50, 0], 200, [0, 2, 1, 3]), [249, 100, 0, 0, 0], "drives: the free space stays longest");
-        assert_eq!(column_widths(249, [120, 80, 60, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]), [249, 0, 0, 0, 0]);
+        assert_eq!(column_widths(409, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]), [259, 100, 0, 50, 0, 0]);
+        assert_eq!(column_widths(349, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]), [239, 0, 60, 50, 0, 0], "the type fits where the date does not");
+        assert_eq!(column_widths(300, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]), [250, 0, 0, 50, 0, 0]);
+        assert_eq!(column_widths(349, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [0, 2, 1, 3, 4]), [249, 100, 0, 0, 0, 0], "drives: the free space stays longest");
+        assert_eq!(column_widths(249, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]), [249, 0, 0, 0, 0, 0]);
         // narrower than Name itself: Name takes the whole list
-        let w = column_widths(150, [120, 80, 60, 0], [100, 60, 50, 0], 200, [2, 0, 1, 3]);
-        assert_eq!(w, [150, 0, 0, 0, 0]);
-        assert_eq!(column_widths(150, [120, 80, 60, 0], [100, 60, 50, 0], 100, [2, 0, 1, 3]), [100, 0, 0, 50, 0]);
+        let w = column_widths(150, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]);
+        assert_eq!(w, [150, 0, 0, 0, 0, 0]);
+        assert_eq!(column_widths(150, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 100, [2, 0, 1, 3, 4]), [100, 0, 0, 50, 0, 0]);
         // the availability column takes its room last, after the type, date and size
-        assert_eq!(column_widths(500, [120, 80, 60, 100], [100, 60, 50, 90], 200, [2, 0, 1, 3]), [200, 100, 60, 50, 90]);
+        assert_eq!(column_widths(500, [120, 80, 60, 100, 0], [100, 60, 50, 90, 0], 200, [2, 0, 1, 3, 4]), [200, 100, 60, 50, 90, 0]);
+    }
+
+    #[test]
+    fn search_hits_give_the_path_a_column_right_of_the_name() {
+        // Logical widths [Name, Date, Type, Size, Availability, Path]; shown as Name, Path, Date, Type, Size, Availability.
+        let want = [120, 80, 60, 0, 100];
+        let min = [100, 60, 50, 0, 90];
+        let order = [2, 0, 4, 1, 3];
+        assert_eq!(arranged(column_widths(1000, want, min, 200, order), true), [640, 100, 120, 80, 60, 0]);
+        // too narrow for everything: the path goes before the type, the type before the availability
+        assert_eq!(arranged(column_widths(400, want, min, 150, order), true), [160, 90, 100, 0, 50, 0]);
+        assert_eq!(arranged(column_widths(1000, [120, 80, 60, 0, 0], [100, 60, 50, 0, 0], 200, [2, 0, 1, 3, 4]), false), [740, 120, 80, 60, 0, 0], "a folder keeps its five native columns");
+        assert_eq!(hit_folder(r"C:\work\report.txt"), r"C:\work");
+        assert_eq!(hit_folder(r"D:\notes.txt"), r"D:\");
+        assert_eq!(hit_folder("relative.txt"), "");
+        // Keys: 0 Name, 1 Date, 2 Type, 3 Size, 4 Availability, 5 Path.
+        assert_eq!(key_in(true, 1), Some(5));
+        assert_eq!(key_in(true, 5), Some(4));
+        assert_eq!(key_in(true, 6), None);
+        assert_eq!(pos_in(true, 1), Some(2));
+        assert_eq!(pos_in(true, 5), Some(1));
+        assert_eq!(pos_in(true, 6), None);
+        assert_eq!((key_in(false, 4), key_in(false, 5)), (Some(4), None));
+        assert_eq!((pos_in(false, 4), pos_in(false, 5)), (Some(4), None));
+        assert_eq!(side_widths([640, 100, 120, 80, 60, 0], true), [120, 80, 60, 0, 100]);
+        assert_eq!(side_widths([740, 120, 80, 60, 0, 0], false), [120, 80, 60, 0, 0]);
     }
 
     #[test]
     fn a_drag_stops_at_the_column_minimums_and_the_neighbours_follow() {
-        let mins = [200, 130, 90, 70, 80];
+        // [Name, Date/free, Type, Size, Availability, Path]; a folder shows the first five (n = 5).
+        let mins = [200, 130, 90, 70, 80, 0];
         // all detail columns are at their minimums: Name cannot grow
-        assert_eq!(resized([500, 130, 90, 70, 80], mins, 0, 520), None);
+        assert_eq!(resized([500, 130, 90, 70, 80, 0], mins, 0, 520, 5), None);
         // Name shrinks toward its minimum and Date modified takes the room
-        assert_eq!(resized([500, 130, 90, 70, 80], mins, 0, 450), Some([450, 180, 90, 70, 80]));
-        assert_eq!(resized([500, 130, 90, 70, 80], mins, 0, 100), Some([200, 430, 90, 70, 80]));
+        assert_eq!(resized([500, 130, 90, 70, 80, 0], mins, 0, 450, 5), Some([450, 180, 90, 70, 80, 0]));
+        assert_eq!(resized([500, 130, 90, 70, 80, 0], mins, 0, 100, 5), Some([200, 430, 90, 70, 80, 0]));
         // Date modified is at its minimum already: a drag left changes nothing
-        assert_eq!(resized([500, 130, 90, 70, 80], mins, 1, 100), None);
+        assert_eq!(resized([500, 130, 90, 70, 80, 0], mins, 1, 100, 5), None);
         // Name grows: Date modified shrinks first, then Type, then Size, and the drag stops
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 0, 600), Some([600, 130, 120, 100, 80]));
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 0, 700), Some([660, 130, 90, 70, 80]));
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 0, 600, 5), Some([600, 130, 120, 100, 80, 0]));
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 0, 700, 5), Some([660, 130, 90, 70, 80, 0]));
         // Date modified grows: Type gives the room; Type grows: Size gives it; Size is the last column with room
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 1, 250), Some([500, 250, 100, 100, 80]));
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 2, 300), Some([500, 200, 180, 70, 80]));
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 2, 400), Some([500, 200, 180, 70, 80]));
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 3, 300), None);
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 4, 300), None);
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 1, 250, 5), Some([500, 250, 100, 100, 80, 0]));
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 2, 300, 5), Some([500, 200, 180, 70, 80, 0]));
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 2, 400, 5), Some([500, 200, 180, 70, 80, 0]));
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 3, 300, 5), None);
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 4, 300, 5), None, "the last shown column has no divider");
         // a shrink below the minimum stops at the minimum and gives the rest to the next column
-        assert_eq!(resized([500, 200, 150, 100, 80], mins, 1, 50), Some([500, 130, 220, 100, 80]));
+        assert_eq!(resized([500, 200, 150, 100, 80, 0], mins, 1, 50, 5), Some([500, 130, 220, 100, 80, 0]));
         // With no availability column (This PC) the freed room goes back to Name, not a hidden width
-        let hidden = [200, 130, 90, 70, 0];
-        assert_eq!(resized([500, 130, 90, 100, 0], hidden, 3, 70), Some([530, 130, 90, 70, 0]));
-        // whatever the drag, the five widths still sum to the list width
+        let hidden = [200, 130, 90, 70, 0, 0];
+        assert_eq!(resized([500, 130, 90, 100, 0, 0], hidden, 3, 70, 5), Some([530, 130, 90, 70, 0, 0]));
+        // whatever the drag, the six widths still sum to the list width
         for k in 0..4 {
             for target in [0, 50, 100, 150, 200, 300, 500, 900] {
-                if let Some(w) = resized([500, 200, 150, 100, 80], mins, k, target) {
+                if let Some(w) = resized([500, 200, 150, 100, 80, 0], mins, k, target, 5) {
                     assert_eq!(w.iter().sum::<i32>(), 1030, "drag {k} to {target}");
                     assert!(w.iter().zip(mins).all(|(a, b)| *a >= b), "drag {k} to {target}: {w:?}");
                 }
             }
         }
+        // Search hits show six columns: [Name, Path, Date, Type, Size, Availability]; Path drags like any other.
+        let search_mins = [200, 90, 100, 60, 50, 0];
+        assert_eq!(resized([400, 100, 120, 80, 60, 0], search_mins, 1, 140, 6), Some([400, 140, 100, 60, 60, 0]));
+        assert_eq!(resized([400, 100, 120, 80, 60, 0], search_mins, 5, 0, 6), None, "the last shown column has no divider");
+        assert_eq!(resized([400, 100, 120, 80, 60, 0], search_mins, 1, 999, 6), Some([400, 150, 100, 60, 50, 0]));
     }
 }
 
@@ -622,6 +655,73 @@ mod heading_tests {
             ST.with_borrow_mut(|st| { st.list = prev.0; st.main_list = prev.1; st.thumbs = prev.2; });
             DestroyWindow(h);
             ImageList_Destroy(siml);
+        }
+    }
+
+    /// The details list of search hits gets a real Path column right of Name; a folder's list gets its five back.
+    #[test]
+    fn search_results_carry_a_native_path_column_right_of_name() {
+        let _lock = crate::wm::LISTING_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            init_scale();
+            let inst = GetModuleHandleW(ptr::null());
+            let h = CreateWindowExW(0, w("STATIC").as_ptr(), ptr::null(), WS_POPUP, 0, 0, sc(1000), sc(600), ptr::null_mut(), ptr::null_mut(), inst, ptr::null());
+            let list = CreateWindowExW(0, w("SysListView32").as_ptr(), ptr::null(), WS_CHILD | LVS_REPORT | LVS_OWNERDATA, 0, 0, sc(880), sc(520), h, ptr::null_mut(), inst, ptr::null());
+            for (i, text) in ["Name", "Date modified", "Type", "Size", "Availability"].iter().enumerate() {
+                let mut t = w(text);
+                let mut col: LVCOLUMNW = std::mem::zeroed();
+                col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
+                col.fmt = LVCFMT_LEFT;
+                col.cx = sc([360, 160, 140, 96, 130][i]);
+                col.pszText = t.as_mut_ptr();
+                SendMessageW(list, LVM_INSERTCOLUMNW, i, &col as *const _ as isize);
+            }
+            let row = |name: &str, size: u64| Row { avail: 0, display_date: None, name: name.into(), dir: false, size, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 };
+            let prev = ST.with_borrow_mut(|st| {
+                let old = (st.list, st.main_list, st.dir.clone(), std::mem::take(&mut st.rows));
+                st.list = list; st.main_list = list; st.dir = PathBuf::from(r"C:\work");
+                st.rows = vec![row(r"C:\work\report.txt", 2048), row(r"C:\work\sub\tool.exe", 0)];
+                old
+            });
+            let header_text = |i: usize| -> String {
+                let mut buf = [0u16; 128];
+                let mut it: HDITEMW = std::mem::zeroed();
+                it.mask = HDI_TEXT;
+                it.pszText = buf.as_mut_ptr();
+                it.cchTextMax = 128;
+                let hdr = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
+                SendMessageW(hdr, HDM_GETITEMW, i, &mut it as *mut _ as isize);
+                wstr(buf.as_ptr())
+            };
+            let columns = || {
+                let hdr = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
+                SendMessageW(hdr, HDM_GETITEMCOUNT, 0, 0) as usize
+            };
+            SendMessageW(list, LVM_SETVIEW, LV_VIEW_DETAILS as usize, 0);
+
+            let date = t!("Дата изменения", "Date modified");
+            let size = t!("Размер", "Size");
+            let availability = crate::availability::header(false);
+            set_search(Some("report".into()));
+            drive_columns(list, false);
+            measure_columns(list, false);
+            assert_eq!(columns(), 6, "hits: Name, Path, Date modified, Type, Size, Availability");
+            assert_eq!((0..6).map(header_text).collect::<Vec<_>>(), ["Name", path_label(), date, "Type", size, availability]);
+            let mut cr: RECT = std::mem::zeroed();
+            GetClientRect(list, &mut cr);
+            let w = widths_now(list);
+            assert!(w.iter().all(|&x| x > 0), "every column has room: {w:?}");
+            assert_eq!(w.iter().sum::<i32>(), cr.right, "the six columns fill the list: {w:?}");
+            let path_w = w[1];
+            assert!(path_w >= sc(40), "Path is wide enough for its header and values: {path_w}");
+
+            set_search(None);
+            drive_columns(list, false);
+            assert_eq!(columns(), 5, "a folder keeps its five columns");
+            assert_eq!((0..5).map(header_text).collect::<Vec<_>>(), ["Name", date, "Type", size, availability]);
+
+            ST.with_borrow_mut(|st| { st.list = prev.0; st.main_list = prev.1; st.dir = prev.2; st.rows = prev.3; });
+            DestroyWindow(h);
         }
     }
 

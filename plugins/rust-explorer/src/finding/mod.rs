@@ -531,7 +531,7 @@ mod trail_tests {
 
     #[test]
     fn hits_brought_back_ask_for_their_pictures_in_the_list_they_come_back_to() {
-        let hit = |thumb, icon| Row { display_date: None, name: "hit".into(), dir: false, size: 1, time: 1, icon, thumb, hdr: false, grp: -1 };
+        let hit = |thumb, icon| Row { avail: 0, display_date: None, name: "hit".into(), dir: false, size: 1, time: 1, icon, thumb, hdr: false, grp: -1 };
         let mut rows = [hit(3, 11), hit(-1, -2), hit(-2, 7)]; // a slot of the old list, a picture asked for, a type icon never read
         reset_hit_pictures(&mut rows);
         assert_eq!(rows.iter().map(|r| (r.thumb, r.icon)).collect::<Vec<_>>(), [(-2, 11), (-2, -1), (-2, 7)]);

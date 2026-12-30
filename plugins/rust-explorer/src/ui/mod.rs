@@ -130,6 +130,21 @@ pub fn searching() -> bool { SEARCHING.with_borrow(|query| query.is_some()) }
 pub const RECENT: &str = "::recent";
 pub fn recent() -> bool { SEARCHING.with_borrow(|q| q.as_deref() == Some(RECENT)) }
 
+/// Search hits show where they lie: while they are on the list it carries a Path column right of Name.
+pub fn path_column() -> bool { searching() && !recent() }
+/// The key of the column at position `pos` (0 Name, 1 Date, 2 Type, 3 Size, 4 Availability, 5 Path).
+pub fn key_at(pos: usize) -> Option<usize> { key_in(path_column(), pos) }
+/// Where the column with `key` is shown now; None when the list has no such column.
+pub fn pos_of(key: usize) -> Option<usize> { pos_in(path_column(), key) }
+pub(crate) fn key_in(path: bool, pos: usize) -> Option<usize> {
+    if path { [0, 5, 1, 2, 3, 4].get(pos).copied() } else { (pos < 5).then_some(pos) }
+}
+pub(crate) fn pos_in(path: bool, key: usize) -> Option<usize> {
+    if path { [Some(0), Some(2), Some(3), Some(4), Some(5), Some(1)].get(key).copied().flatten() } else { (key < 5).then_some(key) }
+}
+/// How many columns the list shows now.
+pub(crate) fn ncols() -> usize { if path_column() { 6 } else { 5 } }
+
 thread_local! {
     pub(crate) static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static SEARCH_SCOPE: std::cell::Cell<crate::finding::SearchScope> = const { std::cell::Cell::new(crate::finding::SearchScope::Folder) };

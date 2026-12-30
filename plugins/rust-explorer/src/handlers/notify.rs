@@ -36,7 +36,14 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                                 if labels.len() != n { labels.resize(n, String::new()); }
                                 if labels[i].is_empty() { labels[i] = ui::thumb_label(list, &display_label(&r.name, false, full_paths)); }
                                 labels[i].clone()
-                            }, 0 => display_label(&r.name, desk(), full_paths), 1 => date_text(r.shown_time()), 2 => type_text(&r.name, r.dir), 3 if r.size != SIZE_UNKNOWN => size_text(r.size), 4 => crate::availability::text(r.avail).to_string(), _ => String::new() } };
+                            }, 0 => display_label(&r.name, desk(), full_paths), k => match ui::key_at(k as usize) {
+                                Some(1) => date_text(r.shown_time()),
+                                Some(2) => type_text(&r.name, r.dir),
+                                Some(3) => if r.size == SIZE_UNKNOWN { String::new() } else { size_text(r.size) },
+                                Some(4) => crate::availability::text(r.avail).to_string(),
+                                Some(5) => ui::hit_folder(&r.name),
+                                _ => String::new(),
+                            } } };
                         let u: Vec<u16> = s.encode_utf16().take(utf16_prefix_len(&s, it.cchTextMax as usize - 1)).collect();
                         ptr::copy_nonoverlapping(u.as_ptr(), it.pszText, u.len());
                         *it.pszText.add(u.len()) = 0;
@@ -124,7 +131,7 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
             }
             LVN_COLUMNCLICK => {
                 if showing_drives() { return 0; } // volumes stay in drive-letter order
-                let c = (*(lp as *const NMLISTVIEW)).iSubItem as usize;
+                let Some(c) = ui::key_at((*(lp as *const NMLISTVIEW)).iSubItem as usize) else { return 0 };
                 let asc = if SORT_COL.load(Relaxed) == c { !SORT_ASC.load(Relaxed) } else { true };
                 sort_column(h, list, c, asc);
             }
@@ -323,6 +330,38 @@ mod tests {
         assert_eq!(typed_row(0, "d"), 1);
         assert_eq!(typed_row(0, "c"), 0);
         ui::DRIVES.take();
+        show("", &[]);
+    }
+
+    /// The text the list is given for a cell of a row.
+    fn cell(row: usize, sub: i32, buf: &mut [u16; 260]) -> String {
+        let mut d: NMLVDISPINFOW = unsafe { std::mem::zeroed() };
+        d.hdr.code = LVN_GETDISPINFOW;
+        d.item.mask = LVIF_TEXT;
+        d.item.iItem = row as i32;
+        d.item.iSubItem = sub;
+        d.item.pszText = buf.as_mut_ptr();
+        d.item.cchTextMax = buf.len() as i32;
+        unsafe { on_notify(ptr::null_mut(), &d as *const _ as LPARAM) };
+        crate::wstr(buf.as_ptr())
+    }
+
+    #[test]
+    fn search_hits_show_the_folder_between_name_and_date() {
+        show(r"C:\work", &[r"C:\work\report.txt", r"C:\other\tool.exe"]);
+        ui::set_search(Some("o".into()));
+        let mut buf = [0u16; 260];
+        assert_eq!(cell(0, 1, &mut buf), r"C:\work");
+        assert_eq!(cell(1, 1, &mut buf), r"C:\other");
+        assert_eq!(cell(0, 2, &mut buf), ""); // Date modified
+        assert!(cell(0, 3, &mut buf).contains("TXT"), "the Type follows the Path");
+        assert_eq!(cell(0, 4, &mut buf), "0 KB");
+        assert_eq!(cell(0, 5, &mut buf), "", "no column past Size");
+        ui::set_search(None);
+        assert!(cell(0, 1, &mut buf).is_empty(), "a folder has no Path column");
+        assert!(cell(0, 2, &mut buf).contains("TXT"));
+        assert_eq!(cell(0, 3, &mut buf), "0 KB");
+        assert_eq!(cell(0, 4, &mut buf), "");
         show("", &[]);
     }
 }
