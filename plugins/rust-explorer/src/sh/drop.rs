@@ -6,7 +6,7 @@ mod background;
 pub(super) mod lifetime;
 
 #[implement(IDropTarget)]
-struct DropT { main: isize, own: isize, dragged: std::cell::RefCell<Vec<PathBuf>>, pin: std::cell::Cell<bool>, pin_ok: std::cell::Cell<bool>, lit: std::cell::Cell<isize>, right: std::cell::Cell<bool>, helper: Option<IDropTargetHelper>, virtual_files: std::cell::Cell<bool>, data: std::cell::RefCell<Option<IDataObject>>, orig_desc: std::cell::RefCell<Option<Vec<u8>>>, desc_set: std::cell::Cell<bool> }
+struct DropT { main: isize, own: isize, dragged: std::cell::RefCell<Vec<PathBuf>>, pin: std::cell::Cell<bool>, pin_ok: std::cell::Cell<bool>, lit: std::cell::Cell<isize>, right: std::cell::Cell<bool>, helper: Option<IDropTargetHelper>, virtual_files: std::cell::Cell<bool>, url: std::cell::RefCell<Option<super::url_drop::UrlDrop>>, data: std::cell::RefCell<Option<IDataObject>>, orig_desc: std::cell::RefCell<Option<Vec<u8>>>, desc_set: std::cell::Cell<bool> }
 
 pub(super) fn transfer(keys: MODIFIERKEYS_FLAGS, allowed: DROPEFFECT, paths: &[PathBuf], to: &std::path::Path) -> DROPEFFECT {
     DROPEFFECT(crate::drop_effect::choose(keys.0, allowed.0, paths, to))
@@ -109,7 +109,8 @@ impl DropT {
                 }
                 Some(DropAt::Folder(to)) => {
                     let link = DROPEFFECT(crate::drop_effect::shortcut(k.0, (*e).0));
-                    if self.virtual_files.get() { virtual_drop_effect(*e) }
+                    if self.url.borrow().is_some() { super::url_drop::effect((*e).0) }
+                    else if self.virtual_files.get() { virtual_drop_effect(*e) }
                     else if link != DROPEFFECT_NONE { link }
                     else { transfer(k, *e, &self.dragged.borrow(), &to) }
                 }
@@ -137,6 +138,7 @@ impl IDropTarget_Impl for DropT_Impl {
         // Accept both virtual-file drags (FileGroupDescriptorW: RDP, Outlook, 7-Zip) and delayed/empty CF_HDROP
         // drags (Bandizip Fast Drag & Drop, delayed archive extractors) instead of rejecting them with DROPEFFECT_NONE.
         self.virtual_files.set(paths.is_empty() && (has_hdrop || o.ok().is_ok_and(has_virtual_files)));
+        *self.url.borrow_mut() = if paths.is_empty() { o.ok().ok().and_then(super::url_drop::from_data_object) } else { None };
         *self.dragged.borrow_mut() = paths;
         self.right.set(k.contains(MK_RBUTTON));
         unsafe {
@@ -206,6 +208,25 @@ impl IDropTarget_Impl for DropT_Impl {
                 unsafe { *e = res? };
                 return Ok(());
             }
+        }
+        if let Some(url) = self.url.borrow().clone() {
+            let DropAt::Folder(dir) = &to else {
+                self.notify_drop(&o, pt, DROPEFFECT_NONE);
+                return Ok(());
+            };
+            match super::url_drop::create(&url, dir) {
+                Ok(_) => {
+                    let eff = super::url_drop::effect(allowed.0);
+                    unsafe { *e = eff };
+                    self.notify_drop(&o, pt, eff);
+                    unsafe { let _ = PostMessageW(Some(HWND(self.main as *mut c_void)), crate::WM_APP, WPARAM(0), LPARAM(0)); }
+                }
+                Err(err) => {
+                    crate::warn(self.main as *mut c_void, &err);
+                    self.notify_drop(&o, pt, DROPEFFECT_NONE);
+                }
+            }
+            return Ok(());
         }
         let paths = if self.virtual_files.get() {
             // Re-check CF_HDROP once: delayed archivers may materialize temp paths in QueryContinueDrag right before Drop.
@@ -303,7 +324,6 @@ pub(super) fn restore_dropped(main: isize, paths: &[PathBuf], to: &Path) -> Resu
 
 pub fn register_drop(list: *mut c_void, main: isize) -> Result<()> {
     let helper = unsafe { CoCreateInstance::<_, IDropTargetHelper>(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER).ok() };
-    let t: IDropTarget = DropT { main, own: list as isize, dragged: Default::default(), pin: Default::default(), pin_ok: Default::default(), lit: std::cell::Cell::new(-1), right: Default::default(), helper, virtual_files: Default::default(), data: Default::default(), orig_desc: Default::default(), desc_set: Default::default() }.into();
+    let t: IDropTarget = DropT { main, own: list as isize, dragged: Default::default(), pin: Default::default(), pin_ok: Default::default(), lit: std::cell::Cell::new(-1), right: Default::default(), helper, virtual_files: Default::default(), url: Default::default(), data: Default::default(), orig_desc: Default::default(), desc_set: Default::default() }.into();
     lifetime::register(HWND(list), &t)
 }
-

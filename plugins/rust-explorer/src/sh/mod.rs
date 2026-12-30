@@ -22,6 +22,7 @@ mod bg_menu;
 mod drop_async;
 mod drop_util;
 mod drop;
+mod url_drop;
 mod tab_drop;
 
 pub use portable::{PORTABLE, PortableDevice, is_portable, paste_target, portable_device_list, portable_properties, portable_rows, open_portable, PortablePidl, marshal_portable, enter_portable};
