@@ -127,9 +127,11 @@ fn prepare_search_list(h: HWND, q: &str, rows: Vec<Row>, where_: &str, more: &st
 pub(crate) fn remember_search_view() {
     let Some(query) = ui::search_query() else { return };
     let selected = selected().2;
+    let list = ST.with_borrow(|st| st.list);
+    let scroll = if list.is_null() { None } else { list_scroll(list) };
     let (dir, rows) = ST.with_borrow(|st| (st.dir.clone(), st.rows.clone()));
     let (where_, more) = gone::title_now();
-    let view = SearchView { dir, query, scope: ui::search_scope(), rows, where_, more, selected, live: search_live(), view: viewmode::current_view() };
+    let view = SearchView { dir, query, scope: ui::search_scope(), rows, where_, more, selected, live: search_live(), view: viewmode::current_view(), scroll };
     ST.with_borrow_mut(|st| st.hist.visit_search(view));
 }
 
@@ -142,7 +144,7 @@ fn reset_hit_pictures(rows: &mut [Row]) {
 /// Back / forward to the search results kept on the trail: the same hits come up again over the folder they were found
 /// in, without asking the disk or the index; nothing still on its way may land on them.
 pub(crate) fn restore_search(h: HWND, view: SearchView) {
-    let SearchView { dir, query, scope, mut rows, view: (thumbs, size), where_, more, selected, live } = view;
+    let SearchView { dir, query, scope, mut rows, view: (thumbs, size), where_, more, selected, live, scroll } = view;
     wm::NETWORK_NAV.bump(); // a folder or a newer search still being read must not take their place
     ui::set_asking(false);
     ui::set_search_scope(scope);
@@ -162,7 +164,12 @@ pub(crate) fn restore_search(h: HWND, view: SearchView) {
     ui::nav_dirty();
     ui::place_edit(tab);
     if live { search(h, &query); } // it was still running when left: finish it afresh, not on the hits that had come
-    else { unsafe { select_paths(&selected) } };
+    else {
+        unsafe { select_paths(&selected) }
+        // Bringing the chosen hit into view can move the list; the hits come back where they were left.
+        let list = ST.with_borrow(|st| st.list);
+        if let (Some(scroll), false) = (scroll, list.is_null()) { restore_tab_scroll(list, scroll); }
+    }
 }
 
 fn start_local_search(h: HWND, root: PathBuf, q: String, where_: String) {

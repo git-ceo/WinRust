@@ -9,8 +9,8 @@ pub(super) fn active_list() -> Option<HWND> {
     (!list.is_null()).then_some(list)
 }
 
-pub(super) fn tab_scroll() -> Option<TabScroll> {
-    let list = active_list()?;
+/// Where the list is scrolled to: a report's top row, an icon grid's vertical origin.
+pub(crate) fn list_scroll(list: HWND) -> Option<TabScroll> {
     match put(list, LVM_GETVIEW, 0, 0) as u32 {
         LV_VIEW_DETAILS => Some(TabScroll::DetailsTop(put(list, LVM_GETTOPINDEX, 0, 0) as i32)),
         LV_VIEW_ICON => {
@@ -20,6 +20,8 @@ pub(super) fn tab_scroll() -> Option<TabScroll> {
         _ => None,
     }
 }
+
+pub(super) fn tab_scroll() -> Option<TabScroll> { list_scroll(active_list()?) }
 
 pub(super) fn save_tab_view() -> Option<TabScroll> {
     if listing::loading() { return None; } // its rows are not there yet: what was saved before stays
@@ -55,7 +57,7 @@ fn restore_icon_y(list: HWND, target_y: i32) {
     if dy != 0 { put(list, LVM_SCROLL, 0, dy as isize); }
 }
 
-pub(super) fn restore_tab_scroll(list: HWND, scroll: TabScroll) {
+pub(crate) fn restore_tab_scroll(list: HWND, scroll: TabScroll) {
     let view = put(list, LVM_GETVIEW, 0, 0) as u32;
     match (view, scroll) {
         (LV_VIEW_DETAILS, TabScroll::DetailsTop(top)) => restore_details_top(list, top),
@@ -384,6 +386,8 @@ mod tab_drag_tests {
             restore_details_top(list, row);
             assert_eq!(put(list, LVM_GETTOPINDEX, 0, 0), row as isize);
         }
+        restore_details_top(list, 27);
+        assert_eq!(list_scroll(list), Some(TabScroll::DetailsTop(27)));
         let dir = PathBuf::from(r"C:\fixture");
         let rows = |names: [&str; 3]| names.into_iter().map(|name| Row { avail: 0, display_date: None, name: name.into(), dir: false, size: 0, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 }).collect();
         ST.with_borrow_mut(|st| {
@@ -429,6 +433,7 @@ fn icon_view_restores_vertical_origin() {
         let mut down = POINT { x: 0, y: 0 };
         assert_ne!(put(list, LVM_GETORIGIN, 0, &mut down as *mut _ as isize), 0);
         assert!(down.y > 0, "scrolled icon view should report a positive vertical origin, got {}", down.y);
+        assert_eq!(list_scroll(list), Some(TabScroll::IconY(down.y)));
 
         // Simulate tab switch resetting origin to top, then restore downward and upward.
         put(list, LVM_ENSUREVISIBLE, 0, 0);

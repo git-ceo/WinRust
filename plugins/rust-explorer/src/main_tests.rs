@@ -526,6 +526,7 @@ mod tests {
             selected: Vec::new(),
             live: false,
             view: (true, 48),
+            scroll: None,
         }
     }
 
