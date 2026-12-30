@@ -25,6 +25,7 @@ pub(in crate::fly::draw) use mixer::paint_mixer;
 pub(in crate::fly::draw) use night::{night_title, night_label, paint_night};
 pub(in crate::fly::draw) use quick::paint_quick;
 pub(in crate::fly::draw) use start::paint_start;
+pub(in crate::fly::draw) use start::invalidate_icon_rows;
 pub(in crate::fly::draw) use start_group::paint_open_group;
 pub(in crate::fly::draw) use start_tiles::cached_icon;
 pub(in crate::fly::draw) use volume::paint_volume;

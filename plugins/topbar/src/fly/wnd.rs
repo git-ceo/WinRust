@@ -200,7 +200,12 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         WM_TIMER if wp == ICON_TIMER => {
             KillTimer(hw, ICON_TIMER);
             ICON_WAIT.set(false);
-            if drain_ready_icons() {
+            if let Some(done) = drain_ready_icons() {
+                // Only the rows whose icon arrived are out of date: repainting the whole panel for each batch kept
+                // the window busy for the whole warm-up and made typing right after opening Start crawl.
+                if !done.cleared && k == Kind::Start && crate::fly::draw::invalidate_icon_rows(hw, &done.paths) {
+                    return 0;
+                }
                 InvalidateRect(hw, null(), 0);
             }
         }

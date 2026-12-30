@@ -112,16 +112,25 @@ pub unsafe fn clear_icons() {
     }
 }
 
-pub(super) unsafe fn drain_ready_icons() -> bool {
+/// Icons that finished since the last call, and whether the cache had to be emptied first (then every row lost its icon).
+pub(super) struct DrainedIcons {
+    pub(super) paths: Vec<Vec<u16>>,
+    pub(super) cleared: bool,
+}
+
+pub(super) unsafe fn drain_ready_icons() -> Option<DrainedIcons> {
     let ready: Vec<(Vec<u16>, isize)> = {
         let mut g = ICON_DONE.lock().unwrap();
         if g.is_empty() {
-            return false;
+            return None;
         }
         std::mem::take(&mut *g)
     };
+    let mut cleared = false;
+    let mut paths = Vec::new();
     ICONS.with_borrow_mut(|m| {
         if m.len() + ready.len() > ICON_CACHE_CAP {
+            cleared = true;
             for (_, ic) in m.drain() {
                 if !ic.is_null() {
                     DestroyIcon(ic);
@@ -132,6 +141,7 @@ pub(super) unsafe fn drain_ready_icons() -> bool {
             let ic = raw as HICON;
             if !ic.is_null() {
                 ICON_RETRY.with_borrow_mut(|r| { r.remove(&path); }); // a retry that worked
+                paths.push(path.clone());
             }
             if let Some(old) = m.insert(path, ic) {
                 if !old.is_null() && old != ic {
@@ -140,7 +150,7 @@ pub(super) unsafe fn drain_ready_icons() -> bool {
             }
         }
     });
-    true
+    Some(DrainedIcons { paths, cleared })
 }
 
 #[test]

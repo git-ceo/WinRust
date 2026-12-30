@@ -100,6 +100,11 @@ pub(super) unsafe fn fill_outline_alpha(dc: HDC, rc: RECT, fill_argb: u32, strok
 thread_local! { static CANVAS: RefCell<crate::surface::Surface> = RefCell::default(); }
 
 pub(super) fn release_canvas() { CANVAS.take(); forget_moving(); }
+
+/// Repaints only the Start rows whose icons just arrived; `false` asks the caller to repaint the whole panel.
+pub(in crate::fly) unsafe fn invalidate_icon_rows(hw: HWND, paths: &[Vec<u16>]) -> bool {
+    pages::invalidate_icon_rows(hw, paths)
+}
 pub(super) unsafe fn paint(hw: HWND, k: Kind) {
     let _t = crate::liquid::Span::new("panel-frame");
     let mut ps: PAINTSTRUCT = zeroed();

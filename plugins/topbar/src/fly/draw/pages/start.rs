@@ -188,6 +188,47 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
     }
 }
 
+/// Repaints only the pins and rows whose icon has just arrived (nothing when they are all scrolled out of view).
+/// Returns `false` when the page cannot be split into rows (letter grid, open group, a drag, the mac dock style):
+/// the caller then repaints the whole panel.
+pub(in crate::fly) unsafe fn invalidate_icon_rows(hw: HWND, paths: &[Vec<u16>]) -> bool {
+    if crate::start_mac() || start_letters_active() || OPEN_PIN_GROUP.get().is_some() || PIN_DRAG.get().is_some_and(|d| d.active) {
+        return false;
+    }
+    if paths.is_empty() {
+        return true;
+    }
+    let w = size(Kind::Start).0;
+    let sy = SCROLL_Y.get();
+    let layout = start_layout(w);
+    let f = &layout.filtered;
+    let pin_items = lock_pins().items.clone();
+    let apps = lock_apps();
+    let arrived = |path: &[u16]| paths.iter().any(|p| p.as_slice() == path);
+    for node in &layout.nodes {
+        match node {
+            StartNode::PinTile { idx, left, top, right, bottom } => {
+                let Some(item) = pin_items.get(*idx) else { continue };
+                let hit = match item {
+                    crate::start_pins::StartItem::App(path) => arrived(&wide(path)),
+                    crate::start_pins::StartItem::Group { apps: members, .. } => members.iter().any(|m| arrived(&wide(m))),
+                };
+                if hit {
+                    InvalidateRect(hw, &start_node_rect(*left, *top, *right, *bottom, sy), 0);
+                }
+            }
+            StartNode::AppRow { idx, left, top, right, bottom, .. } => {
+                let Some(app) = f.get(*idx).and_then(|&ai| apps.get(ai)) else { continue };
+                if arrived(&app.path) {
+                    InvalidateRect(hw, &start_node_rect(*left, *top, *right, *bottom, sy), 0);
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

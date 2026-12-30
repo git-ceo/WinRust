@@ -198,7 +198,7 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
                 }
                 START_HW.store(hw as isize, Release);
                 if catalog.is_none() {
-                    drain_ready_icons(); // absorb icons pre-warmed at startup before the first paint
+                    drop(drain_ready_icons()); // absorb icons pre-warmed at startup before the first paint
                     enqueue_missing_icons();
                 }
             }
@@ -230,7 +230,7 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
         if let Some(job) = catalog {
             job.join().unwrap();
             if FH.get() != hw || IsWindow(hw) == 0 { return; }
-            drain_ready_icons();
+            drop(drain_ready_icons());
             enqueue_missing_icons();
             T0.set(now_ms()); // start the fade with the complete list
         }
